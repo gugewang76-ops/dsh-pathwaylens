@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.gz binary
+*.png binary
+*.xlsx binary
+*.tgz binary
+lib/client.*.js -diff
+lib/client.js -diff
+lib/engine.js -diff
+
+ids/manifest.json -text

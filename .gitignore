@@ -1,0 +1,10 @@
+node_modules/
+build/
+data-src/
+.host-test/
+*.log
+__pycache__/
+*.tgz
+*.zip
+.DS_Store
+

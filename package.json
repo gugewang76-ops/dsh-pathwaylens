@@ -1,0 +1,79 @@
+{
+  "name": "dsh-pathwaylens",
+  "version": "0.1.0",
+  "description": "基因富集分析 · PathwayLens | Offline gene-set enrichment, preranked GSEA and interactive figures for DeepSeek Harness.",
+  "author": "gugewang76-ops",
+  "license": "UNLICENSED",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gugewang76-ops/dsh-pathwaylens.git"
+  },
+  "homepage": "https://github.com/gugewang76-ops/dsh-pathwaylens#readme",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "enrichment",
+    "pathways",
+    "Reactome",
+    "GO",
+    "GSEA",
+    "基因富集分析"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./icon": "./assets/icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.5 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-react",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "assets/icon.svg",
+    "assets/icon.png",
+    "locale",
+    "skills",
+    "lib",
+    "data",
+    "ids",
+    "DATA.md",
+    "STATS.md",
+    "THIRD_PARTY.md",
+    "PRIVACY.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "saxes": "6.0.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "@resvg/resvg-js": "2.6.2",
+    "playwright-core": "1.66.1",
+    "prettier": "3.6.2"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "created": "2026-12-27T00:34:42+00:00",
+  "sources": [
+    {
+      "file": "hgnc_complete_set.txt",
+      "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt",
+      "date": "2026-12-18",
+      "sha256": "fc4222387a3a348f28f535ceb61155ac4924812ce980af51b7a36c9db09a2165"
+    },
+    {
+      "file": "MRK_List2.rpt",
+      "url": "https://www.informatics.jax.org/downloads/reports/MRK_List2.rpt",
+      "date": "2026-12-21",
+      "sha256": "ec2c92633ddaebcf7933435cdc8ef503163650357349b01eb85afe1ea5819a6c"
+    },
+    {
+      "file": "MGI_EntrezGene.rpt",
+      "url": "https://www.informatics.jax.org/downloads/reports/MGI_EntrezGene.rpt",
+      "date": "2026-12-21",
+      "sha256": "708cfbd9bf2688c92b4f11bcfde03165343edbfcca3492088cec5a5a645b194d"
+    },
+    {
+      "file": "MRK_ENSEMBL.rpt",
+      "url": "https://www.informatics.jax.org/downloads/reports/MRK_ENSEMBL.rpt",
+      "date": "2026-12-21",
+      "sha256": "0fa297ba71c97a6f48f8b22c86a70dc9dc81d94bfb83bb8258dab9a65cd1b079"
+    },
+    {
+      "file": "MRK_SwissProt.rpt",
+      "url": "https://www.informatics.jax.org/downloads/reports/MRK_SwissProt.rpt",
+      "date": "2026-12-21",
+      "sha256": "af43cfe98b4168aef5dffb65cc3bd8f2921e3ea240de31736c8d69a0fefe18e8"
+    },
+    {
+      "file": "HOM_MouseHumanSequence.rpt",
+      "url": "https://www.informatics.jax.org/downloads/reports/HOM_MouseHumanSequence.rpt",
+      "date": "2026-12-21",
+      "sha256": "f824a9b19408052b1f02fc0869e858e51979f1c7b787ffa9085996ae78c424b3"
+    }
+  ],
+  "human": 45633,
+  "mouse": 90777,
+  "groups": 20179,
+  "multiGroups": 1397,
+  "unlinkedHomologyRows": 1,
+  "sha256": "a603cf6d4203edd4727f657b3665dd5c5e1468dc44bb22de41eb82526c6820b0",
+  "snapshot": "HGNC 2026-12-18 / MGI 2026-12-21"
+}

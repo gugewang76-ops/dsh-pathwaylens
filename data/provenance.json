@@ -1,0 +1,81 @@
+{
+  "inputs": [
+    {
+      "file": "NCBI2Reactome_All_Levels.txt",
+      "url": "https://reactome.org/download/99/NCBI2Reactome_All_Levels.txt",
+      "sha256": "09ab89374eaf19f5998f23c3c5fa02fffb89c231390ea5926c2a8867d3d04278"
+    },
+    {
+      "file": "go-basic.obo",
+      "url": "https://release.geneontology.org/2026-08-05/ontology/go-basic.obo",
+      "sha256": "b08d45b268b8c24ccb2513dbbbc7d4df9f6521c099b413f79eb31e06e0fa3bcc"
+    },
+    {
+      "file": "HUMAN-uniprot.gaf.gz",
+      "url": "https://release.geneontology.org/2026-08-05/annotations/gaf/HUMAN-uniprot.gaf.gz",
+      "sha256": "a0afba19dfb1f8fa996bc1bdcd61fd0c9bd4cf0d2bf2509d09ac86993c0e70a2"
+    },
+    {
+      "file": "MOUSE-mod.gaf.gz",
+      "url": "https://release.geneontology.org/2026-08-05/annotations/gaf/MOUSE-mod.gaf.gz",
+      "sha256": "6cbefce3a2efd9862f102a2732e923fde525c8fa59a3e5ce22e8178c3ebb0093"
+    },
+    {
+      "file": "wikipathways-20261210-gmt-Homo_sapiens.gmt",
+      "url": "https://zenodo.org/records/25265151/files/wikipathways-20261210-gmt-Homo_sapiens.gmt",
+      "sha256": "1266d03c6e1ec2db52a36d06d82c3679b63482c1cfb4eafebf7ef2f16c478c18"
+    },
+    {
+      "file": "wikipathways-20261210-gmt-Mus_musculus.gmt",
+      "url": "https://zenodo.org/records/25265156/files/wikipathways-20261210-gmt-Mus_musculus.gmt",
+      "sha256": "403ec8da939169137ca219286667e4393af169c5f9b4314383b1fea616bf3a24"
+    }
+  ],
+  "identitiesSha256": "a603cf6d4203edd4727f657b3665dd5c5e1468dc44bb22de41eb82526c6820b0",
+  "stats": {
+    "human": {
+      "reactome": {
+        "sourceTerms": 2886,
+        "sourceDistinctIDs": 11952,
+        "mappedDistinctIDs": 11513,
+        "emptyAfterMapping": 31
+      },
+      "wikipathways": {
+        "sourceTerms": 991,
+        "sourceDistinctIDs": 9029,
+        "mappedDistinctIDs": 8973,
+        "emptyAfterMapping": 0
+      },
+      "go": {
+        "missingObsoleteOrRoot": 12,
+        "notOrND": 1797,
+        "unresolvedOrNonGene": 50755,
+        "usedRows": 857912,
+        "directAssociations": 290958,
+        "propagatedAssociations": 1449696
+      }
+    },
+    "mouse": {
+      "reactome": {
+        "sourceTerms": 1855,
+        "sourceDistinctIDs": 9056,
+        "mappedDistinctIDs": 9053,
+        "emptyAfterMapping": 0
+      },
+      "wikipathways": {
+        "sourceTerms": 214,
+        "sourceDistinctIDs": 4831,
+        "mappedDistinctIDs": 4830,
+        "emptyAfterMapping": 0
+      },
+      "go": {
+        "missingObsoleteOrRoot": 3,
+        "notOrND": 17747,
+        "unresolvedOrNonGene": 2460,
+        "usedRows": 694684,
+        "directAssociations": 334603,
+        "propagatedAssociations": 1769230
+      }
+    }
+  }
+}

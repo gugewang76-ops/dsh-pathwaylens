@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "基因富集分析",
+    "description": "PathwayLens · 通过人、小鼠和自定义基因集，离线做 ORA 和预排序 GSEA，导出图表与分析记录。"
+  }
+}
