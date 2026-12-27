@@ -2,22 +2,32 @@
 
 在 DeepSeek Harness 的侧栏或对话中分析基因列表、完整差异表达表和有符号排名。自带人和小鼠共 10 个离线库，支持其他物种的自定义 GMT。无需 Python、R、额外 API 密钥或外部分析服务。
 
-[下载 0.1.0 安装包](https://github.com/gugewang76-ops/dsh-pathwaylens/releases/download/v0.1.0/dsh-pathwaylens-0.1.0.tgz) · [独立离线版](https://github.com/gugewang76-ops/dsh-pathwaylens/releases/download/v0.1.0/PathwayLens.html) · [数据与许可](DATA.md) · [统计方法](STATS.md) · [隐私](PRIVACY.md)
+[下载 0.1.1 安装包](https://github.com/gugewang76-ops/dsh-pathwaylens/releases/download/v0.1.1/dsh-pathwaylens-0.1.1.tgz) · [独立离线版](https://github.com/gugewang76-ops/dsh-pathwaylens/releases/download/v0.1.1/PathwayLens.html) · [数据与许可](DATA.md) · [统计方法](STATS.md) · [隐私](PRIVACY.md)
 
 ![PathwayLens 在 DSH 中使用人类 Reactome 分析合成基因列表](screenshots/ora.png)
 
 ## 安装与第一次分析
 
 1. 在 DSH「插件」中用本地安装包添加下载的 `.tgz`，也可安装 GitHub 仓库 `https://github.com/gugewang76-ops/dsh-pathwaylens`。本仓库已包含编译产物。
-2. 若使用自定义插件索引，将 `https://raw.githubusercontent.com/gugewang76-ops/dsh-pathwaylens/main/index.json` 添加到「插件 → 发现」。核对作者 gugewang76-ops、包名 dsh-pathwaylens 和版本 0.1.0。索引与直接安装任选一种。
+2. 若使用自定义插件索引，将 `https://raw.githubusercontent.com/gugewang76-ops/dsh-pathwaylens/main/index.json` 添加到「插件 → 发现」。核对作者 gugewang76-ops、包名 dsh-pathwaylens 和版本 0.1.1。索引与直接安装任选一种。
 3. 按宿主提示刷新或重启。在侧栏或「更多」打开「基因富集分析」。首次打开自动运行合成示例。点「清空」后粘贴自己的输入，确认物种、库和背景，点「运行分析」。
 4. 点击图中条目查看命中基因、背景比例与相似条目。结果表可按基因名、集合名或条目 ID 搜索。核对原始编号及被排除的行，再导出结果。
 
 命令行示例适用于已将 DSH CLI 加入 PATH 的桌面配置。已验证宿主版本为 0.3.0-rc.5。
 
 ```sh
-dsh plugin --profile desktop add ./dsh-pathwaylens-0.1.0.tgz
+dsh plugin --profile desktop add ./dsh-pathwaylens-0.1.1.tgz
 ```
+
+## 用图查找和比较条目
+
+- 把文件拖进对应输入区，或粘贴文本。按 Ctrl + Enter 或 ⌘ + Enter 运行。首页数字可打开输入核对、分析记录、全部检验或显著结果。
+- 在气泡图悬停查看读数。上下键切换条目，回车选中。基因列表和差异表可在富集倍数与命中比例（k/n）之间切换横轴。[条形图](screenshots/bar.png)展示 −log₁₀(BH 校正 P)。[基因矩阵](screenshots/matrix.png)可用左右键查基因。
+- 点图表右上角的放大按钮查看图和详情。点「加入对比」固定一个条目，再选另一条目查看两组基因的交并关系。点基因标签精确筛选，搜索框支持部分匹配。Esc 退出放大。
+- [通路网络](screenshots/network.png)最多显示 20 项。调整滑块改变连线阈值，默认 70%。连线仅表示命中成员重叠，Jaccard 相似度等于交集数除以并集数。预排序仅比较同向核心基因。关闭「精简相似条目」可以看到更多相似通路。移动到节点或连线上查看详情。
+- 预排序曲线支持移动十字线和点击固定。左右键逐位读取，上下键跳转到命中位置，回车回到峰位。导出 SVG 或 PNG 时移除交互浮层。图表切换、网络阈值和结果筛选均不改变统计检验。
+
+![放大视图中对比两条通路的共同基因](screenshots/compare.png)
 
 ## 该选哪种方法
 
@@ -43,6 +53,8 @@ dsh plugin --profile desktop add ./dsh-pathwaylens-0.1.0.tgz
 > 用 PathwayLens 分析人类 CDK1、CCNB1、CCNB2、CDC20、MKI67、BUB1、AURKA、AURKB、PLK1 和 TOP2A。选 Reactome，背景用库并集。画气泡图并导出 Excel。列出未纳入检验的基因。
 
 > 用 PathwayLens 读取当前工作区 ranked.rnk，对人类 Reactome 做预排序 GSEA。使用 1000 次置换和种子 42，分别报告正负向结果，绘制首项曲线。
+
+> 用上面基因列表的同一套参数，绘制前 15 个有命中条目的相似度网络，连线阈值为 0.6，输出 SVG。
 
 工具包括 `pathwaylens_catalog`、`pathwaylens_ora`、`pathwaylens_de`、`pathwaylens_gsea`。对话中的内联输入支持最多 3,000 项。建议大表使用本机工作区路径。Top 摘要默认列出最多 10 项，每项至多展示 40 个基因。可请求全量工作簿或 SVG。侧栏还可导出当前筛选的 CSV 和 PNG。Excel 提供概览、全部结果、显著结果、成员、映射、背景或排名、参数与来源 7 张表。
 

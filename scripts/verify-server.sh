@@ -7,15 +7,19 @@ work="${PATHWAYLENS_WORKSPACE:-$HOME/workspace/dsh-pathwaylens}"
 runtime="$work/runtime-0.3.0-rc.5"
 node_bin="$work/node-distribution/node-v24.22.3-linux-x64/bin"
 dsh="$runtime/node_modules/.bin/dsh"
-profile=pathwaylens-linux
-release="${PATHWAYLENS_RELEASE:-$project/build/PathwayLens-0.1.0}"
-package=dsh-pathwaylens-0.1.0.tgz
+version="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf8"))["version"])' "$project/package.json")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9a-zA-Z.+-]+)?$ ]] || { echo 'Invalid package version' >&2; exit 1; }
+# Keep earlier release profiles available for comparison.
+profile="${PATHWAYLENS_PROFILE:-pathwaylens-linux-${version//[^a-zA-Z0-9-]/-}}"
+[[ "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo 'Invalid QA profile name' >&2; exit 1; }
+release="${PATHWAYLENS_RELEASE:-$project/build/PathwayLens-$version}"
+package="dsh-pathwaylens-$version.tgz"
 test -f "$release/$package"
 test -x "$node_bin/node"
 test -x "$dsh"
 mkdir -p "$work"/{linux-qa,dsh-home,runtime-tmp,runtime-home/{config,cache},runtime-npm-cache}
 run_dir="$(mktemp -d "$work/linux-qa/check.XXXXXXXX")"
-printf 'PathwayLens Linux verification · %s\nEvidence: %s\n' "$(date -Is)" "$run_dir"
+printf 'PathwayLens %s Linux verification · %s\nEvidence: %s\n' "$version" "$(date -Is)" "$run_dir"
 
 isolated() {
   env -i PATH="$node_bin:/usr/local/bin:/usr/bin:/bin" LANG=C.UTF-8 TZ=Asia/Shanghai \
@@ -48,6 +52,7 @@ from pathlib import Path, PurePosixPath
 
 archive = Path(sys.argv[1])
 files = {}
+manifest = {}
 with tarfile.open(archive, 'r:gz') as tgz:
     for item in tgz:
         if item.isdir():
@@ -56,10 +61,15 @@ with tarfile.open(archive, 'r:gz') as tgz:
         assert item.isfile() and len(parts) > 1 and parts[0] == 'package' and '..' not in parts
         path = '/'.join(parts[1:])
         assert path not in files
-        files[path] = hashlib.sha256(tgz.extractfile(item).read()).hexdigest()
+        contents = tgz.extractfile(item).read()
+        files[path] = hashlib.sha256(contents).hexdigest()
+        if path == 'package.json':
+            manifest = json.loads(contents)
 assert {'package.json', 'index.js', 'cordis.patch.yml', 'lib/client.js'} <= files.keys()
+assert manifest['name'] == 'dsh-pathwaylens'
+assert archive.name == f"{manifest['name']}-{manifest['version']}.tgz", 'Archive and manifest disagree'
 Path('payload.json').write_text(json.dumps(dict(
-    sha256=hashlib.sha256(archive.read_bytes()).hexdigest(), files=files
+    sha256=hashlib.sha256(archive.read_bytes()).hexdigest(), files=files, version=manifest['version']
 ), indent=2) + '\n', encoding='utf8')
 
 # Minimal, independent Office Open XML fixtures. All identifiers and scores

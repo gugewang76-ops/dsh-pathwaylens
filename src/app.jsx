@@ -11,7 +11,7 @@ function Help({ close }) {
     <div className="pl-shade" onClick={close}>
       <section className="pl-help" role="dialog" aria-label="操作与方法" onClick={(e) => e.stopPropagation()}>
         <div className="pl-line pl-row">
-          <h2>PathwayLens · 0.1.0</h2>
+          <h2>PathwayLens · 0.1.1</h2>
           <button className="pl-icon" aria-label="关闭" autoFocus onClick={close}>
             <Icon name="cross" />
           </button>
@@ -37,6 +37,15 @@ function Help({ close }) {
         <p>
           <b>结果</b>　BH
           校正包含全部达到大小条件的集合。Top、搜索和图形切换只影响展示。点击条目查看成员。气泡大小代表命中或核心基因数，颜色代表校正后显著性。矩阵是成员关系，不表示表达水平。
+        </p>
+        <h3>探索图表</h3>
+        <p>
+          悬停查看数值，点击图中条目查看基因。点击「放大图表」并排查看图和详情，按 Esc
+          退出。选中一个条目并点「加入对比」，再点另一条目即可比较共同基因。点基因标签可精确筛选包含它的条目。
+        </p>
+        <p>
+          网络只连接达到阈值的条目。相似度是命中基因交集数除以并集数，预排序只在同方向比较核心基因。连线不代表调控或因果。可在输入框拖放表格，用
+          Ctrl + Enter 或 ⌘ + Enter 运行。
         </p>
         <h3>10 个离线库 · 2 个物种</h3>
         <table>
@@ -83,6 +92,13 @@ function Help({ close }) {
 export function App({ store, load }) {
   const [job, setJob] = useState(() => store.job || demo())
   const [completed, setDone] = useState(store.completed)
+  const [notice, setNotice] = useState('')
+  const timer = useRef(null)
+  function notify(text) {
+    setNotice(text)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setNotice(''), 2400)
+  }
   const [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
     [help, helpOpen] = useState(false)
@@ -96,6 +112,7 @@ export function App({ store, load }) {
     setBusy('')
   }
   function edit(next, isDemo = false) {
+    setNotice('')
     cancel()
     setError('')
     const updated = { ...next, demo: isDemo }
@@ -162,19 +179,21 @@ export function App({ store, load }) {
   }
   function report(type, rows) {
     const name = 'PathwayLens-' + result.meta.mode + '-' + result.meta.library.id + '.' + type
-    task('export', { export: type, result, rows }, ({ out }) =>
+    task('export', { export: type, result, rows }, ({ out }) => {
       save(
         out,
         name,
         type === 'csv'
           ? 'text/csv;charset=utf-8'
           : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      ),
-    )
+      )
+      notify('已请求下载 ' + type.toUpperCase())
+    })
   }
   useEffect(() => {
     if (!store.job) run(job)
     return () => {
+      clearTimeout(timer.current)
       current.current?.worker?.terminate()
       current.current = null
     }
@@ -185,13 +204,48 @@ export function App({ store, load }) {
       className="pl-app"
       onKeyDown={(e) => {
         if (e.key === 'Escape') helpOpen(false)
+        if (
+          !help &&
+          !busy &&
+          (e.ctrlKey || e.metaKey) &&
+          e.key === 'Enter' &&
+          !e.nativeEvent.isComposing &&
+          !e.target.closest('dialog')
+        ) {
+          e.preventDefault()
+          run(job)
+        }
       }}
     >
       <style>{style}</style>
       <div className="pl-shell">
         <header className="pl-header pl-row">
+          <svg className="pl-decoration" viewBox="0 0 660 84" fill="none" aria-hidden="true">
+            <g stroke="#75bcfa" strokeWidth="1.2">
+              <path d="M8 56 89 25 140 46 242 13 288 50 374 26 439 59 521 21 563 42 648 11M89 25 121 -10M140 46 159 95M242 13 303 -18M288 50 271 91M374 26 399 -18M439 59 488 91M521 21 485 -17M563 42 626 88" />
+              <path
+                opacity=".5"
+                d="M8 -5 140 46 288 50 374 89M89 25 242 13 374 26 521 21 659 62M271 91 374 26 374 89 439 59 563 42"
+              />
+            </g>
+            {[
+              [89, 25, 4],
+              [140, 46, 6],
+              [242, 13, 4],
+              [288, 50, 7],
+              [374, 26, 4],
+              [439, 59, 6],
+              [521, 21, 5],
+              [563, 42, 4],
+            ].map(([x, y, r]) => (
+              <g key={x}>
+                <circle cx={x} cy={y} r={r + 4} fill="#bddeff" />
+                <circle cx={x} cy={y} r={r} fill="#599ff8" stroke="#fff" strokeWidth="1.7" />
+              </g>
+            ))}
+          </svg>
           <div className="pl-line pl-brand">
-            <img src={logo} width="38" height="38" alt="" />
+            <img src={logo} width="40" height="40" alt="" />
             <h1>
               Pathway<span>Lens</span>
             </h1>
@@ -200,7 +254,7 @@ export function App({ store, load }) {
           </div>
           <div className="pl-line">
             <span className="pl-local">
-              <em />
+              <Icon name="shield" size={16} />
               离线计算
             </span>
             <button className="pl-btn" onClick={() => helpOpen(true)}>
@@ -229,6 +283,8 @@ export function App({ store, load }) {
                 result={result}
                 demo={result.meta.example}
                 report={report}
+                notify={notify}
+                notice={notice}
                 busy={busy}
                 error={setError}
               />
@@ -267,6 +323,12 @@ export function App({ store, load }) {
         </div>
       </div>
       {help && <Help close={() => helpOpen(false)} />}
+      {notice && (
+        <div className="pl-notice" role="status">
+          <Icon name="check" />
+          {notice}
+        </div>
+      )}
     </div>
   )
 }

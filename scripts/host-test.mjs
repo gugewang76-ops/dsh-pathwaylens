@@ -1,7 +1,7 @@
 // Run via verify-server.sh in a fresh, local-only DSH workspace.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile, realpath, writeFile } from 'node:fs/promises'
+import { readFile, readdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
@@ -18,11 +18,13 @@ const digest = async (path) =>
 const load = (path) => import(pathToFileURL(path).href)
 const mod = (name) => load(join(host, name, 'lib/index.js'))
 const payload = await readJSON('payload.json')
+const project = await readJSON(new URL('../package.json', import.meta.url))
 const pkg = await readJSON(join(installed, 'package.json'))
 const hostVersion = (await readJSON(join(host, 'dsh/package.json'))).version
 assert.equal(hostVersion, '0.3.0-rc.5')
 assert.equal(pkg.name, 'dsh-pathwaylens')
-assert.equal(pkg.version, '0.1.0')
+assert.equal(pkg.version, project.version, 'Installed version differs from the QA source tree')
+if (payload.version != null) assert.equal(pkg.version, payload.version, 'Installed version differs from archive')
 assert((await readJSON(join(dir, 'package.json'))).dsh.profile.bundles.includes(pkg.name))
 for (const [file, checksum] of Object.entries(payload.files)) {
   assert.equal(await digest(join(installed, file)), checksum, 'Installed file mismatch: ' + file)
@@ -88,6 +90,7 @@ try {
     assert(xml.startsWith('<svg') && xml.endsWith('</svg>') && !xml.includes('<script'))
     const { meta, top } = result
     assert.equal(meta.mode, method)
+    assert.equal(meta.version, pkg.version, method + ': engine and package versions disagree')
     assert(meta?.tested > 0 && meta.N >= meta.n && meta.n > 0, method + ': invalid universe')
     assert(Array.isArray(top) && top.length > 0 && top.length <= meta.tested)
     for (const row of top) {
@@ -159,6 +162,107 @@ try {
   const de = await run('de', { path: 'de.csv' }, 'de', { direction: 'up', absFC: 1, adjP: 0.05 })
   const gsea = await run('gsea', { ranked }, 'ranked', { seed: 52027, permutations: 1000 })
   assert.equal(new Set([ora.path, de.path, gsea.path]).size, 3)
+
+  // Keep the three baseline workbook/plot receipts unchanged for release comparisons.
+  // These additional calls exercise standalone SVG exports in the same DSH registry.
+  const outputs = async () => (await readdir('.')).filter((s) => /\.(xlsx|svg)$/i.test(s)).sort()
+  const files = new Set(await outputs())
+  const draw = async (options) => {
+    const result = await invoke('ora', { ...common, genes, export: false, ...options })
+    assert.deepEqual(result.top, ora.top, 'A display option changed the analysis')
+    assert.equal(result.meta.tested, ora.meta.tested)
+    assert(!result.path && !result.sha256, 'SVG-only request unexpectedly exported a workbook')
+    const path = await realpath(result.plotPath)
+    assert.equal(dirname(path), await realpath(process.cwd()))
+    assert(/\.svg$/i.test(path) && !files.has(basename(path)), 'Expected a fresh SVG')
+    files.add(basename(path))
+    assert.equal(await digest(path), result.plotSha256)
+    const xml = await readFile(path, 'utf8')
+    assert.match(xml, /^<svg\b[\s\S]*<\/svg>$/)
+    assert.doesNotMatch(
+      xml,
+      /<script\b|<foreignObject\b|\son\w+=|data-transient=|role="(?:tooltip|button)"|\b(?:NaN|Infinity)\b/i,
+    )
+    return xml
+  }
+  const network = async (threshold) => {
+    const xml = await draw(
+      threshold == null ? { plot: 'network' } : { plot: 'network', networkThreshold: threshold },
+    )
+    const cutoff = threshold ?? 0.7
+    assert(xml.includes('Jaccard ≥ ' + cutoff))
+    assert.deepEqual(
+      [...xml.matchAll(/data-node="([^"]+)"/g)].map((m) => m[1]),
+      ora.top.map((r) => r.id),
+    )
+    const links = [...xml.matchAll(/data-edge="([^"]+)" data-score="([^"]+)" data-shared="(\d+)"/g)]
+    const edges = new Map(links.map(([, pair, score, n]) => [pair, [+score, +n]]))
+    assert.equal(edges.size, links.length, 'Duplicate graph edge')
+    assert.equal(edges.size, (xml.match(/data-edge=/g) || []).length)
+    const label = (i) => String(i + 1).padStart(2, '0')
+    const sets = ora.top.map((r) => new Set(r.genes))
+    for (let i = 0; i < sets.length; i++) {
+      for (let j = i + 1; j < sets.length; j++) {
+        const n = [...sets[i]].filter((g) => sets[j].has(g)).length
+        const score = n / new Set([...sets[i], ...sets[j]]).size
+        const pair = label(i) + '-' + label(j)
+        if (score >= cutoff) {
+          assert.deepEqual(edges.get(pair), [score, n], 'Incorrect Jaccard link ' + pair)
+          edges.delete(pair)
+        }
+      }
+    }
+    assert.equal(edges.size, 0, 'Graph contains edges below the cutoff')
+    return links.length
+  }
+  const defaultEdges = await network()
+  const denseEdges = await network(0.05)
+  const identicalEdges = await network(1)
+  assert(denseEdges > defaultEdges && defaultEdges >= identicalEdges && identicalEdges > 0)
+
+  // Read the axis from the plot, then verify every bubble's x position against
+  // the hit count divided by the effective query size (not the input length).
+  const ratio = await draw({ plot: 'bubble', metric: 'ratio' })
+  assert.match(ratio, /GeneRatio\s+\(k\/n\)/)
+  assert.doesNotMatch(ratio, /Fold enrichment/)
+  const ticks = [...ratio.matchAll(/<text x="([\d.]+)"[^>]*>([\d.]+)%<\/text>/g)]
+  assert(ticks.length >= 2 && +ticks[0][2] === 0 && +ticks.at(-1)[2] > 0)
+  const x0 = +ticks[0][1]
+  const width = (+ticks.at(-1)[1] - x0) / (+ticks.at(-1)[2] / 100)
+  const bands = ratio.split(/<g class="pl-hit"[^>]*>/).slice(1)
+  assert.equal(bands.length, ora.top.length)
+  for (const [i, band] of bands.entries()) {
+    const cx = Number(band.match(/<circle cx="([\d.]+)"/)?.[1])
+    assert(Math.abs((cx - x0) / width - ora.top[i].hits / ora.meta.n) < 1e-9, 'Incorrect GeneRatio position')
+  }
+
+  const invalid = [
+    [{ plot: 'network', networkThreshold: 0.049 }, /networkThreshold/],
+    [{ plot: 'network', networkThreshold: 1.01 }, /networkThreshold/],
+    [{ plot: 'network', networkThreshold: '0.7' }, /networkThreshold/],
+    [{ plot: 'bubble', networkThreshold: 0.7 }, /networkThreshold/],
+    [{ plot: 'bubble', metric: 'invalid' }, /metric/],
+    [{ plot: 'network', metric: 'ratio' }, /metric/],
+  ]
+  for (const [args, reason] of invalid) {
+    await assert.rejects(invoke('ora', { ...common, genes, ...args }), reason)
+  }
+  await assert.rejects(
+    invoke('gsea', { ...common, ranked, plot: 'bubble', metric: 'ratio' }),
+    /不支持的分析参数|metric/,
+  )
+  assert.deepEqual(await outputs(), [...files].sort(), 'Unexpected exports during parameter checks')
+  console.log(
+    'SVG checks passed: network links at 0.05/default/1',
+    denseEdges,
+    defaultEdges,
+    identicalEdges,
+    '· GeneRatio bubbles',
+    bands.length,
+    '· invalid requests',
+    invalid.length + 1,
+  )
+
   for (const [path, checksum] of Object.entries(inputHashes)) {
     assert.equal(await digest(path), checksum, 'Input changed: ' + path)
   }

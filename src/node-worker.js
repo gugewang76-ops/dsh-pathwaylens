@@ -5,8 +5,9 @@ import { workbook } from './report.js'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Plot } from './figures.jsx'
+import { Network } from './network.jsx'
 
-const { job, topK, save, plot } = workerData
+const { job, topK, save, plot, metric, networkThreshold = 0.7 } = workerData
 try {
   const result = await analyze(job, (id) =>
     readFile(
@@ -20,10 +21,12 @@ try {
     const rows = result.rows.filter((r) => r.hits).slice(0, topK ?? 10)
     if (rows.length) {
       const markup = renderToStaticMarkup(
-        React.createElement(Plot, {
+        React.createElement(plot === 'network' ? Network : Plot, {
           rows,
+          metric,
+          threshold: networkThreshold,
           kind: plot,
-          selected: plot === 'trace' ? rows[0] : null,
+          selected: plot === 'trace' || plot === 'network' ? rows[0] : null,
           meta: result.meta,
           ranked: result.ranked,
         }),

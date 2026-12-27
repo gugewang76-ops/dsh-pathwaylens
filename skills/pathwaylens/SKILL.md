@@ -5,7 +5,7 @@ description: PathwayLens 基因富集分析。对人或小鼠基因列表、差�
 
 # PathwayLens
 
-如需出图，在分析调用中传 plot 并返回生成的 plotPath。bubble 为气泡图，bar 为条形图，matrix 为命中或核心基因矩阵，trace 是预排序结果第一个条目的富集曲线。图为本地 SVG。可同时设 export 为 true 生成 Excel。未请求图表时省略 plot。GSEA 用 meta.byDirection 查看两端的检验数、显著数及首项，不能仅凭全局 Top 判断某一端没有结果。
+如需出图，在分析调用中传 plot 并返回生成的 plotPath。bubble 为气泡图，bar 为条形图，matrix 为命中或核心基因矩阵，trace 是预排序结果第一个条目的富集曲线。network 为至多 20 项的相似度网络，networkThreshold 仅在该图提供，范围 0.05 至 1，默认 0.7。连线按命中或同向核心基因的交并比确定，不能推断调控。ORA 或差异表的气泡图默认横轴为富集倍数，若要求命中比例，传 metric 为 ratio。图为本地 SVG。可同时设 export 为 true 生成 Excel。未请求图表时省略 plot。GSEA 用 meta.byDirection 查看两端的检验数、显著数及首项，不能仅凭全局 Top 判断某一端没有结果。
 
 先判断输入和物种。人用 human，小鼠用 mouse。物种不明确时请确认，不能凭大小写猜测，不做跨物种转换。可先用 pathwaylens_catalog 列出可用库及版本。通路默认用 reactome-human 或 reactome-mouse，GO 生物过程用 go-bp-human 或 go-bp-mouse，另有 go-mf、go-cc 和 wikipathways 同样加物种后缀。用户指定未提供的库时说明范围，可使用用户有权使用的本地 GMT，将 species 和 library 均设为 custom，并传 gmtPath。自定义库按原始编号区分大小写。
 

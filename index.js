@@ -33,17 +33,24 @@ const common = {
   gmtPath: text('自定义 GMT 的工作区路径'),
   plot: {
     type: 'string',
-    enum: ['bubble', 'bar', 'matrix', 'trace'],
-    description: '用户要求作图时保存本机 SVG。trace 仅用于 GSEA 首位条目的运行曲线。',
+    enum: ['bubble', 'bar', 'matrix', 'network', 'trace'],
+    description: '按需保存本机 SVG。network 为相似度网络，最多 20 项。trace 仅用于 GSEA 首位条目的运行曲线。',
   },
+  networkThreshold: { ...number(0.05, 1), description: '仅用于 network 的 Jaccard 连线下限，默认 0.7。' },
   minSize: number(1, 10000, 'integer'),
   maxSize: number(1, 10000, 'integer'),
   alpha: number(0.000000000001, 1),
   topK: number(1, 30, 'integer'),
   export: { type: 'boolean', description: '仅当用户要求导出时设为 true。新建完整 Excel 工作簿。' },
 }
+const metricOption = {
+  type: 'string',
+  enum: ['fold', 'ratio'],
+  description: '仅用于 ORA 气泡图。fold 为富集倍数，ratio 为命中比例，默认 fold。',
+}
 const schemas = {
   ora: {
+    metric: metricOption,
     genes: list,
     background: list,
     backgroundPath: text('可测基因背景表，工作区内路径'),
@@ -64,6 +71,7 @@ const schemas = {
     seed: number(0, 4294967295, 'integer'),
   },
   de: {
+    metric: metricOption,
     fcColumn: text('log2 倍数变化列'),
     adjColumn: text('基因层面的校正 P 值列'),
     adjP: number(0, 1),
@@ -136,10 +144,37 @@ async function execute(ctx, mode, args, exec = {}) {
     args && Object.keys(args).every((k) => Object.hasOwn(common, k) || Object.hasOwn(schemas[mode], k)),
     '含不支持的分析参数。',
   )
-  const { path, genes, ranked, background, backgroundPath, gmtPath, topK, export: save, plot, ...options } = args
+  const {
+    path,
+    genes,
+    ranked,
+    background,
+    backgroundPath,
+    gmtPath,
+    topK,
+    export: save,
+    plot,
+    metric,
+    networkThreshold,
+    ...options
+  } = args
   ensure(
-    plot === undefined || ['bubble', 'bar', 'matrix'].includes(plot) || (plot === 'trace' && mode === 'gsea'),
-    '可选 bubble、bar、matrix，或仅 GSEA 支持的 trace。',
+    plot === undefined ||
+      ['bubble', 'bar', 'matrix', 'network'].includes(plot) ||
+      (plot === 'trace' && mode === 'gsea'),
+    '可选 bubble、bar、matrix、network，或仅 GSEA 支持的 trace。',
+  )
+  ensure(
+    metric === undefined || (plot === 'bubble' && mode !== 'gsea' && ['fold', 'ratio'].includes(metric)),
+    'metric 只适用于 ORA 气泡图，请选择 fold 或 ratio。',
+  )
+  ensure(
+    networkThreshold === undefined ||
+      (plot === 'network' &&
+        Number.isFinite(networkThreshold) &&
+        networkThreshold >= 0.05 &&
+        networkThreshold <= 1),
+    'networkThreshold 只适用于 network，范围为 0.05 到 1。',
   )
   const { species: source, library } = options
   ensure(
@@ -190,7 +225,7 @@ async function execute(ctx, mode, args, exec = {}) {
   if (backgroundPath || background)
     job.background = backgroundPath ? await read(backgroundPath) : inline(background)
   if (gmtPath) job.gmt = await read(gmtPath, true)
-  const { summary, bytes, svg } = await runWorker({ job, topK, save, plot }, signal)
+  const { summary, bytes, svg } = await runWorker({ job, topK, save, plot, metric, networkThreshold }, signal)
   const stem = 'PathwayLens-' + mode + '-' + randomUUID().slice(0, 12)
   for (const [ext, content, key, hash] of [
     ['.xlsx', bytes, 'path', 'sha256'],

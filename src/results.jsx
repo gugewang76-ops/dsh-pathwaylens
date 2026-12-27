@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useRef } from 'react'
+import { Network } from './network.jsx'
+import React, { useEffect, useState, useMemo, useRef } from 'react'
 import { Plot, fmt } from './figures.jsx'
 import { Icon, Switch } from './controls.jsx'
 import { sourceLink, speciesNames, modes } from './core.js'
@@ -17,10 +18,14 @@ export function save(bytes, name, type) {
 async function savePlot(el, format, stem) {
   if (!el) throw Error('请先选择有命中项的图。')
   const clone = el.cloneNode(true)
+  clone.querySelectorAll('[data-transient]').forEach((g) => g.remove())
   clone.querySelectorAll('[role=button]').forEach((g) => {
     g.removeAttribute('role')
     g.removeAttribute('tabindex')
+    g.removeAttribute('aria-pressed')
+    g.style.removeProperty('cursor')
   })
+  clone.querySelectorAll('[cursor]').forEach((g) => g.removeAttribute('cursor'))
   const content = new XMLSerializer().serializeToString(clone)
   if (format === 'svg') return save(content, stem + '.svg', 'image/svg+xml;charset=utf-8')
   const url = URL.createObjectURL(new Blob([content], { type: 'image/svg+xml' }))
@@ -40,29 +45,35 @@ async function savePlot(el, format, stem) {
   }
 }
 const nstr = (x) => x.toLocaleString('en-US')
-function Summary({ m, onAudit }) {
+function Summary({ m, go }) {
   const stats = [
-    ['纳入基因', nstr(m.n), '/ ' + nstr(m.inputCount)],
-    [m.mode === 'gsea' ? '有注释基因' : '背景基因', nstr(m.mode === 'gsea' ? m.annotated : m.N)],
-    ['检验集合', nstr(m.tested)],
-    ['显著条目', nstr(m.significant), 'BH ≤ ' + m.alpha],
+    ['纳入基因', nstr(m.n), '/ ' + nstr(m.inputCount), 'dna', '核对输入与映射'],
+    [
+      m.mode === 'gsea' ? '有注释基因' : '背景基因',
+      nstr(m.mode === 'gsea' ? m.annotated : m.N),
+      '',
+      'stack',
+      '查看背景与方法',
+    ],
+    ['检验集合', nstr(m.tested), '', 'network', '查看所有检验条目'],
+    ['显著条目', nstr(m.significant), 'BH ≤ ' + m.alpha, 'target', '仅查看显著条目'],
   ]
   return (
-    <section className="pl-summary pl-card">
-      {stats.map(([k, n, sub], i) => (
-        <div key={k}>
-          <div className="pl-line">
-            <span>{k}</span>
-            {i === 0 && (
-              <button className="pl-link" onClick={onAudit}>
-                核对
-                <Icon name="forward" size={12} />
-              </button>
-            )}
-          </div>
-          <strong>{n}</strong>
-          {sub && <small>{sub}</small>}
-        </div>
+    <section className="pl-summary" aria-label="本轮统计">
+      {stats.map(([k, n, sub, icon, title], i) => (
+        <button className="pl-card pl-metric" key={k} title={title} aria-label={title} onClick={() => go(i)}>
+          <span className="pl-metric-icon">
+            <Icon name={icon} size={21} />
+          </span>
+          <span className="pl-metric-body">
+            <span className="pl-stat-name">
+              {k}
+              <Icon name="forward" size={12} />
+            </span>
+            <strong>{n}</strong>
+            {sub && <small>{sub}</small>}
+          </span>
+        </button>
       ))}
     </section>
   )
@@ -212,7 +223,111 @@ function Methods({ m }) {
     </section>
   )
 }
-function Evidence({ row: r, m, onTrace, rows, pick }) {
+function Compare({ a, b, clear, ranked, onGene }) {
+  const ids = new Set(a.genes)
+  const shared = b.genes.filter((g) => ids.has(g))
+  const union = ids.size + b.genes.length - shared.length
+  const same = a.id === b.id,
+    valid = !ranked || a.direction === b.direction
+  return (
+    <section className="pl-compare">
+      <div className="pl-row pl-wrap">
+        <b className="pl-line">
+          <Icon name="compare" />
+          通路对比
+        </b>
+        <button className="pl-link" onClick={clear}>
+          结束对比
+          <Icon name="cross" size={13} />
+        </button>
+      </div>
+      <div className="pl-compare-title">
+        <b>A</b>
+        {a.name}
+      </div>
+      {same ? (
+        <small>已固定 A，点击图中其他条目比较{ranked ? '同向核心' : '命中'}基因。</small>
+      ) : (
+        <>
+          <div className="pl-compare-title">
+            <b>B</b>
+            {b.name}
+          </div>
+          {valid ? (
+            <>
+              <div
+                className="pl-overlap"
+                role="img"
+                aria-label={
+                  '仅 A ' +
+                  (a.hits - shared.length) +
+                  '，共有 ' +
+                  shared.length +
+                  '，仅 B ' +
+                  (b.hits - shared.length)
+                }
+              >
+                {[a.hits - shared.length, shared.length, b.hits - shared.length].map((n, i) => (
+                  <span key={i} style={{ width: (100 * n) / union + '%' }} />
+                ))}
+              </div>
+              <div className="pl-key">
+                <span>仅 A {a.hits - shared.length}</span>
+                <span>共有 {shared.length}</span>
+                <span>仅 B {b.hits - shared.length}</span>
+              </div>
+              <small>
+                Jaccard 相似度　
+                <b>
+                  {shared.length} / {union} · {((shared.length / union) * 100).toFixed(1)}%
+                </b>
+              </small>
+              {shared.length > 0 && (
+                <div className="pl-genes pl-shared">
+                  {shared.map((g) => (
+                    <button className="pl-chip" key={g} onClick={() => onGene(g)}>
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <small>两个条目富集方向不同，请选择同方向条目以比较核心基因。</small>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+function Focus({ close, children, notice }) {
+  const dialog = useRef(null)
+  useEffect(() => {
+    const el = dialog.current
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      aria-label="图表与条目详情"
+      className="pl-focus"
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      {children}
+      {notice && (
+        <div role="status" className="pl-notice">
+          <Icon name="check" />
+          {notice}
+        </div>
+      )}
+    </dialog>
+  )
+}
+function Evidence({ row: r, m, onTrace, rows, pick, gene, onGene, onCompare, notify }) {
   const ranked = m.mode === 'gsea',
     url = sourceLink(m.library, r.id)
   const related = useMemo(() => neighbors(rows, r), [rows, r])
@@ -256,6 +371,12 @@ function Evidence({ row: r, m, onTrace, rows, pick }) {
             {k} <b>{v}</b>
           </span>
         ))}
+        {onCompare && (
+          <button className="pl-link" onClick={onCompare}>
+            <Icon name="compare" />
+            加入对比
+          </button>
+        )}
         {ranked && (
           <button className="pl-link" onClick={onTrace}>
             查看曲线
@@ -267,17 +388,42 @@ function Evidence({ row: r, m, onTrace, rows, pick }) {
         <strong>
           {ranked ? '核心基因' : '命中基因'} · {r.hits}
         </strong>{' '}
-        {r.genes.slice(0, all ? 500 : 14).map((g) => (
-          <span className="pl-chip" key={g}>
+        {r.genes.slice(0, all ? r.hits : 14).map((g) => (
+          <button
+            className="pl-chip"
+            aria-pressed={g === gene}
+            key={g}
+            title={'筛选包含 ' + g + ' 的条目'}
+            onClick={() => onGene(g)}
+          >
             {g}
-          </span>
+          </button>
         ))}
         {r.hits > 14 && (
           <button className="pl-link" onClick={() => set(!all)}>
-            {all ? '收起' : '展开 ' + Math.min(500, r.hits) + ' 个'}
+            {all ? '收起' : '展开 ' + r.hits + ' 个'}
           </button>
         )}
       </div>
+      {r.hits > 0 && (
+        <div className="pl-gene-tools pl-row pl-wrap">
+          <small>点击基因精确筛选</small>
+          <button
+            className="pl-link"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(r.genes.join('\n'))
+                notify('已复制 ' + r.hits + ' 个基因')
+              } catch {
+                notify('剪贴板不可用，请从 Excel 提取基因')
+              }
+            }}
+          >
+            <Icon name="copy" size={13} />
+            复制基因
+          </button>
+        </div>
+      )}
       {related.length > 0 && (
         <details className="pl-related">
           <summary>
@@ -297,7 +443,7 @@ function Evidence({ row: r, m, onTrace, rows, pick }) {
     </div>
   )
 }
-export function Results({ result, demo, report, busy, error }) {
+export function Results({ result, demo, report, busy, error, notify, notice }) {
   const { meta: m, rows, ranked } = result
   const [view, setView] = useState('overview'),
     [kind, setKind] = useState('bubble'),
@@ -308,10 +454,43 @@ export function Results({ result, demo, report, busy, error }) {
     [chosen, select] = useState(''),
     [direction, dir] = useState('all')
   const wrap = useRef(null)
+  const [enlarged, enlarge] = useState(false)
+  const [metric, setMetric] = useState('fold')
+  const [threshold, setThreshold] = useState(0.7)
+  const [gene, setGene] = useState('')
+  const [anchor, setAnchor] = useState(null)
+  const detail = useRef(null),
+    pane = useRef(null)
+  const [reduce, setReduce] = useState(false)
+  const active = Boolean(term || gene || filter !== 'hits' || direction !== 'all' || sort !== 'q' || reduce)
+  function reset(range = 'hits') {
+    setTerm('')
+    setGene('')
+    setFilter(range)
+    dir('all')
+    setSort('q')
+    select('')
+    setReduce(false)
+  }
+  function byGene(id) {
+    setGene(id === gene ? '' : id)
+    setTerm('')
+    pane.current?.scrollIntoView({ block: 'nearest' })
+  }
+  function summary(i) {
+    if (i < 2) setView(i === 0 ? 'audit' : 'methods')
+    else {
+      reset(i === 2 ? 'all' : 'sig')
+      setView('table')
+    }
+  }
+  const network = kind === 'network'
+  const limit = network ? Math.min(20, top) : top
   const filtered = useMemo(() => {
     const s = term.toLowerCase().trim()
     const a = rows.filter(
       (r) =>
+        (!gene || r.genes.includes(gene)) &&
         (filter === 'all' || r.hits > 0) &&
         (filter !== 'sig' || r.q <= m.alpha) &&
         (direction === 'all' || r.direction === direction) &&
@@ -324,18 +503,21 @@ export function Results({ result, demo, report, busy, error }) {
       a.sort((a, b) => (ranked ? Math.abs(b.nes || 0) - Math.abs(a.nes || 0) : b.fold - a.fold))
     if (sort === 'hits') a.sort((a, b) => b.hits - a.hits)
     return a
-  }, [term, filter, sort, direction, rows])
-  const [reduce, setReduce] = useState(false)
-  const { retained: visible, skipped } = useMemo(() => distinctTop(filtered, top, reduce), [filtered, top, reduce])
+  }, [term, filter, sort, direction, rows, gene, m.alpha, ranked])
+  const { retained: visible, skipped } = useMemo(
+    () => distinctTop(filtered, limit, reduce),
+    [filtered, limit, reduce],
+  )
   const selected = filtered.find((r) => r.id === chosen) || visible[0]
   function pick(r) {
     select(r.id)
+    if (!r.hits) setAnchor(null)
     if (view === 'table') setView('overview')
   }
   const chart =
-    selected && selected.hits && !visible.includes(selected) ? [...visible.slice(0, top - 1), selected] : visible
+    selected && selected.hits && !visible.includes(selected) ? [...visible.slice(0, limit - 1), selected] : visible
   const title = demo ? '示例数据' : '本次结果'
-  const show = Boolean(chart.length)
+  const show = Boolean(chart.length && selected?.hits)
   const stem = 'PathwayLens-' + m.mode + '-' + m.library.id
   const cols = [
     [
@@ -358,6 +540,303 @@ export function Results({ result, demo, report, busy, error }) {
     ['P', (r) => fmt(r.p)],
     ['BH 校正 P', (r) => <b className={r.q <= m.alpha ? 'pl-good' : ''}>{fmt(r.q)}</b>],
   ]
+  const plot = (
+    <section className={'pl-card pl-out' + (enlarged ? ' pl-expanded' : '')}>
+      {enlarged && (
+        <div className="pl-row pl-focusbar">
+          <div className="pl-line">
+            <Icon name="plot" size={19} />
+            <h2>
+              {m.library.name} · {modes[m.mode]}
+            </h2>
+            <small>
+              {speciesNames[m.species]} · {title}
+            </small>
+          </div>
+          <button className="pl-btn" onClick={() => enlarge(false)} aria-label="退出放大">
+            <Icon name="cross" />
+            退出放大 <kbd>Esc</kbd>
+          </button>
+        </div>
+      )}
+      <div className="pl-row pl-wrap pl-tools" ref={pane}>
+        <div className="pl-search">
+          <Icon name="search" />
+          <input
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="搜索条目、ID 或基因"
+            aria-label="搜索结果"
+          />
+          {term && (
+            <button aria-label="清除搜索" onClick={() => setTerm('')}>
+              <Icon name="cross" size={14} />
+            </button>
+          )}
+        </div>
+        <div className="pl-line pl-wrap">
+          {ranked && (
+            <select value={direction} onChange={(e) => dir(e.target.value)} aria-label="富集方向">
+              <option value="all">双向</option>
+              <option value="positive">正向</option>
+              <option value="negative">负向</option>
+            </select>
+          )}
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="条目范围">
+            <option value="hits">有命中</option>
+            <option value="sig">仅显著</option>
+            <option value="all">全部检验</option>
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="排序">
+            <option value="q">按 BH ↑</option>
+            <option value="effect">{ranked ? '按 |NES| ↓' : '按倍数 ↓'}</option>
+            <option value="hits">按数量 ↓</option>
+          </select>
+          {view === 'overview' ? (
+            kind !== 'trace' && (
+              <select aria-label="显示条数" onChange={(e) => setTop(+e.target.value)} value={limit}>
+                {[5, 10, 15, 20, ...(network ? [] : [30])].map((k) => (
+                  <option value={k} key={k}>
+                    Top {k}
+                  </option>
+                ))}
+              </select>
+            )
+          ) : (
+            <button
+              className="pl-btn"
+              disabled={!!busy || !filtered.length}
+              onClick={() => report('csv', filtered)}
+            >
+              <Icon name="save" />
+              筛选 CSV
+            </button>
+          )}
+        </div>
+      </div>
+      {active && (
+        <div className="pl-condition pl-line pl-wrap">
+          {gene && (
+            <button className="pl-chip" onClick={() => setGene('')} title="移除精确基因筛选">
+              {ranked ? '核心' : '命中'}基因 · {gene}
+              <Icon name="cross" size={13} />
+            </button>
+          )}
+          <span role="status">
+            筛选后 {nstr(filtered.length)} / {nstr(m.tested)} 项
+          </span>
+          <button className="pl-link" onClick={() => reset()}>
+            <Icon name="undo" size={13} />
+            重置筛选
+          </button>
+        </div>
+      )}
+      {view === 'table' ? (
+        <Page
+          key={[filter, term, sort, direction, gene].join('|')}
+          items={filtered}
+          columns={cols}
+          onPick={pick}
+          selected={selected}
+        />
+      ) : (
+        <div className="pl-workbench">
+          <div className="pl-canvas">
+            <div className="pl-row pl-wrap pl-plotbar">
+              <Switch
+                label="图形"
+                map={{
+                  bubble: '气泡图',
+                  bar: '条形图',
+                  matrix: '基因矩阵',
+                  network: '通路网络',
+                  ...(ranked ? { trace: '富集曲线' } : {}),
+                }}
+                icons={{ bubble: 'plot', bar: 'bar', matrix: 'matrix', network: 'network', trace: 'trace' }}
+                value={kind}
+                change={setKind}
+              />
+              <div className="pl-line">
+                {['svg', 'png'].map((f) => (
+                  <button
+                    key={f}
+                    className="pl-link"
+                    title={f === 'svg' ? '保存矢量图' : '保存三倍分辨率位图'}
+                    disabled={!show}
+                    onClick={() =>
+                      savePlot(wrap.current?.querySelector('svg'), f, stem + '-' + kind)
+                        .then(() => notify('已请求下载 ' + f.toUpperCase()))
+                        .catch((e) => {
+                          if (enlarged) enlarge(false)
+                          error(e.message)
+                        })
+                    }
+                  >
+                    <Icon name="save" size={14} />
+                    {f.toUpperCase()}
+                  </button>
+                ))}
+                {!enlarged && (
+                  <button
+                    aria-label="放大图表"
+                    title="放大图表与详情"
+                    className="pl-icon"
+                    onClick={() => enlarge(true)}
+                    disabled={!show}
+                  >
+                    <Icon name="expand" />
+                  </button>
+                )}
+              </div>
+            </div>
+            {show ? (
+              <>
+                <div className="pl-plot" key={kind} ref={wrap}>
+                  {network ? (
+                    <Network rows={chart} meta={m} selected={selected} onPick={pick} threshold={threshold} />
+                  ) : (
+                    <Plot
+                      kind={kind}
+                      rows={chart}
+                      meta={m}
+                      ranked={ranked}
+                      selected={selected}
+                      onPick={pick}
+                      metric={metric}
+                    />
+                  )}
+                </div>
+                <div className="pl-hint">
+                  <div className="pl-row pl-wrap">
+                    {kind === 'bubble' && !ranked ? (
+                      <label className="pl-line">
+                        横轴
+                        <select aria-label="气泡图横轴" value={metric} onChange={(e) => setMetric(e.target.value)}>
+                          <option value="fold">富集倍数</option>
+                          <option value="ratio">命中比例</option>
+                        </select>
+                      </label>
+                    ) : network ? (
+                      <label className="pl-line">
+                        相似度 ≥{' '}
+                        <input
+                          type="range"
+                          min="0.05"
+                          max="1"
+                          step="0.05"
+                          aria-label="网络相似度阈值"
+                          value={threshold}
+                          onChange={(e) => setThreshold(+e.target.value)}
+                        />
+                        <b>{Math.round(threshold * 100)}%</b>
+                      </label>
+                    ) : (
+                      <span>
+                        {kind === 'trace'
+                          ? '移动查看分数，点击固定，再点解除'
+                          : kind === 'matrix'
+                            ? '色块表示基因归属'
+                            : '选择条目查看命中详情'}
+                      </span>
+                    )}
+                    {kind !== 'trace' && (
+                      <label className="pl-line">
+                        <input
+                          type="checkbox"
+                          checked={reduce}
+                          onChange={(e) => {
+                            setReduce(e.target.checked)
+                            select('')
+                          }}
+                        />
+                        精简相似条目
+                      </label>
+                    )}
+                    {selected && !enlarged && (
+                      <button
+                        className="pl-link"
+                        onClick={() => detail.current?.scrollIntoView({ block: 'nearest' })}
+                      >
+                        查看条目详情
+                        <Icon name="down" size={13} />
+                      </button>
+                    )}
+                  </div>
+                  {selected && !visible.includes(selected) && selected.hits > 0 && (
+                    <div>图中保留了当前选择，替换最后一项。</div>
+                  )}
+                  {reduce && kind !== 'trace' && (
+                    <div>
+                      按排序跳过与已选{ranked ? '同向核心' : '命中'}基因 Jaccard 相似度 ≥ 70% 的条目。本图跳过{' '}
+                      {skipped} 项，检验和校正保持不变。
+                      {network && threshold >= 0.7 && '如需查看相似条目之间的连线，请关闭精简或调低阈值。'}
+                    </div>
+                  )}
+                  {kind === 'trace' && (
+                    <label className="pl-line pl-trace-select">
+                      条目
+                      <select
+                        aria-label="曲线条目"
+                        value={selected?.id}
+                        onChange={(e) => pick(chart.find((x) => x.id === e.target.value))}
+                      >
+                        {chart.map((r) => (
+                          <option value={r.id} key={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="pl-nothing">
+                {selected && !selected.hits ? (
+                  <>
+                    <p>所选条目没有命中基因，已保留统计详情。</p>
+                    {chart.length > 0 && (
+                      <button className="pl-link" onClick={() => select('')}>
+                        返回有命中的条目
+                      </button>
+                    )}
+                  </>
+                ) : !m.tested ? (
+                  '没有集合通过大小筛选。请核对背景和集合范围。'
+                ) : filter === 'sig' ? (
+                  '当前筛选下没有显著条目。'
+                ) : (
+                  '没有符合筛选的命中项。'
+                )}
+              </div>
+            )}
+          </div>
+          {selected && (
+            <div className="pl-details" ref={detail}>
+              {anchor && (
+                <Compare a={anchor} b={selected} clear={() => setAnchor(null)} ranked={!!ranked} onGene={byGene} />
+              )}
+              <Evidence
+                key={selected.id}
+                row={selected}
+                m={m}
+                rows={filtered}
+                pick={pick}
+                onTrace={() => {
+                  setKind('trace')
+                  pane.current?.scrollIntoView({ block: 'nearest' })
+                }}
+                onGene={byGene}
+                gene={gene}
+                onCompare={!anchor && selected.hits ? () => setAnchor(selected) : null}
+                notify={notify}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
   return (
     <>
       <div className="pl-row pl-wrap pl-context">
@@ -375,167 +854,30 @@ export function Results({ result, demo, report, busy, error }) {
           导出 Excel
         </button>
       </div>
-      <Summary m={m} onAudit={() => setView('audit')} />
+      <Summary m={m} go={summary} />
       <nav className="pl-nav">
-        {Object.entries({ overview: '富集图', table: '结果表', audit: '输入核对', methods: '分析记录' }).map(
-          ([v, t]) => (
-            <button aria-pressed={v === view} key={v} onClick={() => setView(v)}>
-              {t}
-            </button>
-          ),
-        )}
+        {Object.entries({
+          overview: ['富集图', 'plot'],
+          table: ['结果表', 'table'],
+          audit: ['输入核对', 'audit'],
+          methods: ['分析记录', 'clock'],
+        }).map(([v, [t, icon]]) => (
+          <button aria-pressed={v === view} key={v} onClick={() => setView(v)}>
+            <Icon name={icon} size={16} />
+            {t}
+          </button>
+        ))}
       </nav>
       {view === 'audit' ? (
         <Audit result={result} />
       ) : view === 'methods' ? (
         <Methods m={m} />
+      ) : enlarged ? (
+        <Focus close={() => enlarge(false)} notice={notice}>
+          {plot}
+        </Focus>
       ) : (
-        <section className="pl-card pl-out">
-          <div className="pl-row pl-wrap pl-tools">
-            <label className="pl-search">
-              <Icon name="search" />
-              <input
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                placeholder="搜索条目、ID 或基因"
-                aria-label="搜索结果"
-              />
-            </label>
-            <div className="pl-line pl-wrap">
-              {ranked && (
-                <select value={direction} onChange={(e) => dir(e.target.value)} aria-label="富集方向">
-                  <option value="all">双向</option>
-                  <option value="positive">正向</option>
-                  <option value="negative">负向</option>
-                </select>
-              )}
-              <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="条目范围">
-                <option value="hits">有命中</option>
-                <option value="sig">仅显著</option>
-                <option value="all">全部检验</option>
-              </select>
-              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="排序">
-                <option value="q">按 BH ↑</option>
-                <option value="effect">{ranked ? '按 |NES| ↓' : '按倍数 ↓'}</option>
-                <option value="hits">按数量 ↓</option>
-              </select>
-              {view === 'overview' ? (
-                <select aria-label="显示条数" onChange={(e) => setTop(+e.target.value)} value={top}>
-                  {[5, 10, 15, 20, 30].map((k) => (
-                    <option value={k} key={k}>
-                      Top {k}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <button
-                  className="pl-btn"
-                  disabled={!!busy || !filtered.length}
-                  onClick={() => report('csv', filtered)}
-                >
-                  <Icon name="save" />
-                  筛选 CSV
-                </button>
-              )}
-            </div>
-          </div>
-          {view === 'table' ? (
-            <Page
-              key={filter + term + sort + direction}
-              items={filtered}
-              columns={cols}
-              onPick={pick}
-              selected={selected}
-            />
-          ) : (
-            <>
-              <div className="pl-row pl-wrap pl-plotbar">
-                <Switch
-                  label="图形"
-                  map={{
-                    bubble: '气泡图',
-                    bar: '条形图',
-                    matrix: '基因矩阵',
-                    ...(ranked ? { trace: '富集曲线' } : {}),
-                  }}
-                  value={kind}
-                  change={setKind}
-                />
-                <div className="pl-line">
-                  {['svg', 'png'].map((f) => (
-                    <button
-                      key={f}
-                      className="pl-link"
-                      disabled={!show}
-                      onClick={() =>
-                        savePlot(wrap.current?.querySelector('svg'), f, stem + '-' + kind).catch((e) =>
-                          error(e.message),
-                        )
-                      }
-                    >
-                      <Icon name="save" size={13} />
-                      {f.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {show ? (
-                <div className="pl-plot" ref={wrap}>
-                  <Plot kind={kind} rows={chart} meta={m} ranked={ranked} selected={selected} onPick={pick} />
-                </div>
-              ) : (
-                <div className="pl-nothing">
-                  {!m.tested
-                    ? '没有集合通过大小筛选。请核对背景和集合范围。'
-                    : filter === 'sig'
-                      ? '当前筛选下没有显著条目。'
-                      : '没有符合筛选的命中项。'}
-                </div>
-              )}
-              {show && (
-                <div className="pl-hint">
-                  <div className="pl-row pl-wrap">
-                    <span>
-                      {kind === 'trace' ? '曲线由完整排名计算。' : '点击条目查看详情。图中不显示零命中项。'}
-                      {selected && !visible.includes(selected) && selected.hits > 0
-                        ? '已在图中保留所选条目。'
-                        : ''}
-                    </span>
-                    {kind !== 'trace' && (
-                      <label className="pl-line">
-                        <input
-                          type="checkbox"
-                          checked={reduce}
-                          onChange={(e) => {
-                            setReduce(e.target.checked)
-                            select('')
-                          }}
-                        />
-                        精简相似条目
-                      </label>
-                    )}
-                  </div>
-                  {reduce && kind !== 'trace' && (
-                    <div>
-                      按排序跳过与已选{ranked ? '同向核心' : '命中'}基因 Jaccard 相似度 ≥ 70% 的条目。本图跳过{' '}
-                      {skipped} 项，检验和校正保持不变。
-                    </div>
-                  )}
-                </div>
-              )}
-              {selected && (
-                <Evidence
-                  key={selected.id}
-                  row={selected}
-                  m={m}
-                  rows={filtered}
-                  pick={pick}
-                  onTrace={() => setKind('trace')}
-                />
-              )}
-            </>
-          )}
-        </section>
+        plot
       )}
       {m.warnings.length > 0 && (
         <div className="pl-notes">

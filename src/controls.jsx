@@ -1,9 +1,25 @@
-import React, { useRef } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import { catalog, defaults, speciesNames } from './core.js'
 import { demo } from './examples.js'
 
 export function Icon({ name, size = 16 }) {
   const paths = {
+    shield: 'M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM8.5 11.5l2.5 2.5 4.5-5',
+    dna: 'M4 3c0 9 16 9 16 18M20 3c0 9-16 9-16 18M6 7h12M8 10h8M6 17h12M8 14h8M5 4h14M5 20h14',
+    network:
+      'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM19 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM11 7 6 16m7-9 5 9M7.5 18.5h9',
+    expand: 'M4 10V4h6M14 4h6v6M4 14v6h6M14 20h6v-6',
+    bar: 'M4 3v18M8 5h12v2H8zM8 11h8v2H8zM8 17h5v2H8z',
+    matrix: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    trace: 'M3 19h18M3 15 7 6l3 5 3-7 4 9 4-3',
+    audit: 'M14 20H4V4h12v4m-9 0h4m-4 4h2m-2 4h2M20 14a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm-1 3 3 4',
+    target: 'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5m0 5 8-8m-3.5 3.5V4L20 1v3h3l-3 3.5Z',
+    compare: 'M12 8a6 6 0 1 1 0 8 6 6 0 1 1 0-8zm0 0a6 6 0 0 1 0 8 6 6 0 0 1 0-8z',
+    right: 'M4 12h16m-6-6 6 6-6 6',
+    sliders:
+      'M4 4h6m4 0h6M4 12h11m4 0h1M4 20h1m4 0h11M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 20a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+    copy: 'M9 9h12v12H9zM15 6V3H3v12h3',
+    pin: 'M9 3h10m-1 0-1 9 3 4H6l3-4 1-9m3 13v5',
     load: 'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',
     save: 'M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5',
     run: 'm8 5 11 7-11 7z',
@@ -39,23 +55,36 @@ export function Icon({ name, size = 16 }) {
     </svg>
   )
 }
-export function Switch({ map, value, change, label }) {
+export function Switch({ map, value, change, label, icons }) {
   return (
     <div className="pl-switch" role="group" aria-label={label}>
       {Object.entries(map).map(([key, title]) => (
         <button key={key} aria-pressed={value === key} onClick={() => change(key)}>
+          {icons && <Icon name={icons[key]} size={15} />}
           {title}
         </button>
       ))}
     </div>
   )
 }
-function Upload({ value, onValue, label, error, gmt = false }) {
+function Port({ label, value, placeholder, type, onValue, error }) {
   const i = useRef(null)
-  async function read(e) {
-    const f = e.target.files?.[0]
-    e.target.value = ''
-    if (!f) return
+  const [over, hover] = useState(false)
+  const upload = type === 'gmt' ? '导入 GMT' : type === 'input' ? '导入文件' : '导入背景'
+  const gmt = type === 'gmt'
+  const pending = useRef(null)
+  // Reject a stale read if the input or configuration changed during file loading.
+  useEffect(() => {
+    return () => {
+      pending.current = null
+    }
+  }, [onValue])
+  async function read(files) {
+    if (!files?.length) return
+    const request = {}
+    pending.current = request
+    if (files.length !== 1) return error('请每次导入一个文件。')
+    const f = files[0]
     if (
       !f.size ||
       f.size > (gmt ? 24 : 12) * 1048576 ||
@@ -63,26 +92,79 @@ function Upload({ value, onValue, label, error, gmt = false }) {
     )
       return error(gmt ? '请选择非空 GMT（≤ 24 MiB）。' : '请选择 12 MiB 以内的 TXT、CSV、TSV、RNK 或 XLSX。')
     try {
-      onValue({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name })
+      const bytes = new Uint8Array(await f.arrayBuffer())
+      if (pending.current === request) onValue({ bytes, name: f.name })
     } catch {
-      error('无法读取文件，请检查是否已在本机保存。')
+      if (pending.current === request) error('无法读取文件，请检查是否已在本机保存。')
     }
   }
   return (
-    <>
-      <input
-        aria-label={label === '导入文件' ? '基因表文件' : label + '文件'}
-        type="file"
-        ref={i}
-        style={{ display: 'none' }}
-        accept={gmt ? '.gmt' : '.txt,.csv,.tsv,.xlsx,.rnk'}
-        onChange={read}
-      />
-      <button type="button" className="pl-link" onClick={() => i.current.click()}>
-        <Icon name="load" size={14} />
-        {value?.name ? '更换' : label}
-      </button>
-    </>
+    <div
+      className={'pl-input' + (over ? ' pl-drag' : '')}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          hover(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) hover(false)
+      }}
+      onDrop={(e) => {
+        hover(false)
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          e.stopPropagation()
+          read(e.dataTransfer.files)
+        }
+      }}
+    >
+      <div className="pl-row pl-line">
+        <b>{label}</b>
+        <input
+          aria-label={upload === '导入文件' ? '基因表文件' : upload + '文件'}
+          type="file"
+          ref={i}
+          style={{ display: 'none' }}
+          accept={gmt ? '.gmt' : '.txt,.csv,.tsv,.xlsx,.rnk'}
+          onChange={(e) => {
+            read(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        <button type="button" className="pl-link" onClick={() => i.current.click()}>
+          <Icon name="load" size={14} />
+          {value?.name ? '更换' : upload}
+        </button>
+      </div>
+      {value?.name ? (
+        <div className="pl-file">
+          <Icon name="table" size={19} />
+          <span>{value.name}</span>
+          <button aria-label={'移除' + label} onClick={() => onValue(gmt ? undefined : { text: '' })}>
+            <Icon name="cross" />
+          </button>
+        </div>
+      ) : gmt ? (
+        <small>导入或拖入 GMT，按编号区分大小写。</small>
+      ) : (
+        <textarea
+          rows={type === 'input' ? 6 : 3}
+          spellCheck={false}
+          aria-label={label}
+          placeholder={placeholder}
+          value={value?.text || ''}
+          onChange={(e) => onValue({ text: e.target.value })}
+        />
+      )}
+      {over && (
+        <div className="pl-drop">
+          <Icon name="load" size={23} />
+          松开导入{label}
+        </div>
+      )}
+    </div>
   )
 }
 const labels = { ora: '基因列表', de: '差异表', gsea: '预排序' }
@@ -130,47 +212,23 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
     )
   }
   const port = (key, v, label, placeholder) => (
-    <div className="pl-input">
-      <div className="pl-row pl-line">
-        <b>{label}</b>
-        <Upload
-          value={v}
-          onValue={(x) => change(key, x)}
-          label={key === 'gmt' ? '导入 GMT' : key === 'input' ? '导入文件' : '导入背景'}
-          error={error}
-          gmt={key === 'gmt'}
-        />
-      </div>
-      {v?.name ? (
-        <div className="pl-file">
-          <Icon name="table" />
-          <span>{v.name}</span>
-          <button
-            aria-label={'移除' + label}
-            onClick={() => change(key, key === 'gmt' ? undefined : { text: '' })}
-          >
-            <Icon name="cross" />
-          </button>
-        </div>
-      ) : key === 'gmt' ? (
-        <small>使用 GMT 文件，严格按编号匹配，区分大小写。</small>
-      ) : (
-        <textarea
-          rows={key === 'input' ? 6 : 3}
-          aria-label={label}
-          spellCheck={false}
-          placeholder={placeholder}
-          value={v?.text || ''}
-          onChange={(e) => change(key, { text: e.target.value })}
-        />
-      )}
-    </div>
+    <Port
+      type={key}
+      value={v}
+      label={label}
+      placeholder={placeholder}
+      onValue={(x) => change(key, x)}
+      error={error}
+    />
   )
   const info = catalog.find((c) => c.id === library)
   return (
     <aside className="pl-controls pl-card">
       <div className="pl-row pl-line">
-        <h2>分析设置</h2>
+        <h2 className="pl-line">
+          <Icon name="sliders" size={18} />
+          分析设置
+        </h2>
         <div className="pl-line">
           <button className="pl-link" onClick={() => edit(demo(mode, species), true)}>
             载入示例
@@ -257,7 +315,7 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
           { ora: '输入基因', de: '差异表达全表', gsea: '基因与排名分数' }[mode],
           { ora: '粘贴基因编号，或导入表格', de: 'gene\tlog2FoldChange\tpadj', gsea: 'gene\tscore' }[mode],
         )}
-        <small>{help[mode]} 支持 CSV、TSV、TXT、XLSX。</small>
+        <small>{help[mode]} 可拖入 CSV、TSV、TXT、XLSX 或 RNK。</small>
       </div>
       {mode === 'ora' && (
         <div>
@@ -335,10 +393,18 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
           恢复默认参数
         </button>
       </details>
-      <button className="pl-primary pl-run" disabled={busy === 'export'} onClick={busy ? cancel : () => run(job)}>
-        <Icon name={busy ? 'stop' : 'run'} size={18} />
-        {busy === 'run' ? '取消分析' : busy ? '正在导出…' : '运行分析'}
-      </button>
+      <div className="pl-launch">
+        <button
+          title="Ctrl + Enter 或 ⌘ + Enter"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          className="pl-primary pl-run"
+          disabled={busy === 'export'}
+          onClick={busy ? cancel : () => run(job)}
+        >
+          <Icon name={busy ? 'stop' : 'run'} size={18} />
+          {busy === 'run' ? '取消分析' : busy ? '正在导出…' : '运行分析'}
+        </button>
+      </div>
     </aside>
   )
 }

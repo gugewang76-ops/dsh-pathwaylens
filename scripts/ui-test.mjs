@@ -77,7 +77,7 @@ try {
     click = (n, t) => btn(n, t).click()
   const shot = async (name) => {
     await p.mouse.move(2, 3)
-    await p.waitForTimeout(180)
+    await p.waitForTimeout(260)
     await p.screenshot({ path: out + '/' + name + '.png' })
   }
   const wait = async () => {
@@ -107,6 +107,53 @@ try {
   assert.deepEqual(await metrics(), ['24', '11,513', '2,156', '72'])
   await shot('PathwayLens')
   console.log('ORA summary', await metrics())
+  const hits = app.locator('.pl-hit')
+  await hits.nth(1).hover()
+  await app.getByRole('tooltip').waitFor()
+  await hits.first().focus()
+  await p.keyboard.press('ArrowDown')
+  await p.keyboard.press('Enter')
+  assert.match(await app.locator('.pl-name').innerText(), /Cell Cycle Checkpoints/)
+  await app.getByLabel('气泡图横轴').selectOption('ratio')
+  assert.match(await app.locator('.pl-figure').textContent(), /GeneRatio/)
+  await app.getByLabel('气泡图横轴').selectOption('fold')
+  await click('放大图表')
+  await app.locator('dialog[open]').waitFor()
+  await click('加入对比')
+  await hits.first().click()
+  assert.match(await app.locator('.pl-compare').textContent(), /Jaccard/)
+  await shot('compare')
+  await click('结束对比')
+  await app.locator('.pl-genes button.pl-chip').first().click()
+  await app.locator('.pl-condition button.pl-chip').waitFor()
+  await click('重置筛选')
+  await p.keyboard.press('Escape')
+  await app.locator('.pl-focus').waitFor({ state: 'detached' })
+  await click('仅查看显著条目')
+  assert.equal(await app.getByLabel('条目范围').inputValue(), 'sig')
+  assert.match(await app.locator('.pl-pager').textContent(), /72/)
+  await click('重置筛选')
+  await click('富集图')
+  await click('通路网络')
+  assert.equal(await app.locator('[data-node]').count(), 10)
+  const edges = app.locator('[data-edge]')
+  assert.equal(await edges.count(), 38)
+  await shot('network')
+  await click('放大图表')
+  await app.locator('[data-index]').nth(1).click()
+  assert.match(await app.locator('.pl-name').innerText(), /Cell Cycle Checkpoints/)
+  await app.locator('[data-node]').nth(1).hover()
+  assert(await app.locator('[data-transient]').count())
+  await shot('network-expanded')
+  const threshold = app.getByLabel('网络相似度阈值')
+  await threshold.focus()
+  await p.keyboard.press('End')
+  assert((await edges.count()) < 38)
+  await p.keyboard.press('Home')
+  assert((await edges.count()) >= 38)
+  await click('退出放大')
+  await click('气泡图')
+  await hits.first().click()
   await app.getByLabel('精简相似条目').check()
   assert((await app.locator('.pl-hint').innerText()).includes('Jaccard'))
   await app.getByLabel('精简相似条目').uncheck()
@@ -115,15 +162,27 @@ try {
   assert.deepEqual(await metrics(), ['24', '11,513', '2,156', '72'])
   await app.locator('.pl-hit').first().click()
   await click('条形图')
+  await shot('bar')
   await click('基因矩阵')
+  await hits.nth(1).hover()
+  await app.locator('[data-transient=tooltip]').waitFor()
   await shot('matrix')
+  await click('通路网络')
+  await download('SVG', 'network.svg')
+  assert.doesNotMatch(readFileSync(out + '/network.svg', 'utf8'), /data-transient|tabindex=/)
+  await click('查看所有检验条目')
+  await app.getByLabel('搜索结果').fill('R-HSA-1059683')
+  await app.locator('.pl-table-link').first().click()
+  assert.equal(await app.locator('.pl-figure').count(), 0)
+  assert.match(await app.locator('.pl-nothing').textContent(), /没有命中基因/)
+  await click('重置筛选')
   await click('输入核对')
   await click('需复核')
   assert((await app.locator('table').innerText()).includes('MKI67'))
   await click('结果表')
   await app.getByLabel('搜索结果').fill('R-HSA-69306')
   assert.equal(await app.locator('tbody tr').count(), 1)
-  const download = async (label, file) => {
+  async function download(label, file) {
     const dl = p.waitForEvent('download')
     await click(label)
     const res = await dl
@@ -137,7 +196,15 @@ try {
   assert.equal((await metrics())[0], '150')
   await click('富集曲线')
   await shot('trace')
+  const cursor = app.getByRole('slider')
+  await cursor.focus()
+  await p.keyboard.press('Home')
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await cursor.getAttribute('aria-valuenow'), '2')
+  await p.keyboard.press('Enter')
+  await cursor.blur()
   await download('SVG', 'curve.svg')
+  assert.doesNotMatch(readFileSync(out + '/curve.svg', 'utf8'), /data-transient|role="slider"/)
   await download('PNG', 'curve.png')
   await download('导出 Excel', 'ranked.xlsx')
   await click('清空')
@@ -173,25 +240,21 @@ try {
   await wait()
   await click('清空')
   await app.getByLabel('输入基因', { exact: true }).fill('a b c d e f')
-  await app
-    .getByLabel('导入 GMT文件')
-    .setInputFiles({
-      name: 'test.gmt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('A\tAlpha\ta\tb\tc\td\te\nB\tBeta\tf\tg\th\ti\tj\n'),
-    })
+  await app.getByLabel('导入 GMT文件').setInputFiles({
+    name: 'test.gmt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('A\tAlpha\ta\tb\tc\td\te\nB\tBeta\tf\tg\th\ti\tj\n'),
+  })
   await click('运行分析')
   await wait()
   assert.deepEqual((await metrics()).slice(0, 3), ['6', '10', '2'])
   await app.getByLabel('物种', { exact: true }).selectOption('human')
   await click('清空')
-  await app
-    .getByLabel('基因表文件')
-    .setInputFiles({
-      name: 'genes.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('gene\nCDK1\nCCNB1\nCCNB2\nCDC20\nMKI67\nBUB1\nAURKA\nAURKB\nPLK1\nTOP2A\n'),
-    })
+  await app.getByLabel('基因表文件').setInputFiles({
+    name: 'genes.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('gene\nCDK1\nCCNB1\nCCNB2\nCDC20\nMKI67\nBUB1\nAURKA\nAURKB\nPLK1\nTOP2A\n'),
+  })
   await click('运行分析')
   await wait()
   assert.deepEqual((await metrics()).slice(0, 3), ['9', '11,513', '2,156'])
@@ -201,6 +264,24 @@ try {
   await wait()
   await click('方法与版本')
   await click('关闭')
+  await click('清空')
+  const dataTransfer = await p.evaluateHandle(() => {
+    const dt = new DataTransfer()
+    dt.items.add(
+      new File(['CDK1 CCNB1 CCNB2 CDC20 MKI67 BUB1 AURKA AURKB PLK1 TOP2A'], 'genes.txt', { type: 'text/plain' }),
+    )
+    return dt
+  })
+  await app.locator('.pl-input').first().dispatchEvent('dragover', { dataTransfer })
+  await app.locator('.pl-drop').waitFor()
+  await app.locator('.pl-input').first().dispatchEvent('drop', { dataTransfer })
+  await app.locator('.pl-file').waitFor()
+  await app.locator('.pl-file button').focus()
+  await p.keyboard.press('Control+Enter')
+  await wait()
+  assert.equal((await metrics())[0], '9')
+  await click('载入示例')
+  await wait()
   if (!host)
     for (const width of [320, 360, 390, 500, 650, 768, 831, 880, 920, 1024, 1110, 1230, 1440, 1920]) {
       await p.setViewportSize({ width, height: 960 })
