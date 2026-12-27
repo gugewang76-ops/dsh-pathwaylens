@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "PathwayLens · 基因富集分析",
+    "en": "PathwayLens · Author index"
+  },
+  "description": {
+    "zh": "gugewang76-ops 发布的 PathwayLens 离线分析插件。",
+    "en": "PathwayLens releases by gugewang76-ops."
+  },
+  "metadata": {
+    "categories": {
+      "tools": {
+        "title": {
+          "zh": "工具与能力",
+          "en": "Tools"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-pathwaylens",
+      "title": {
+        "zh": "基因富集分析 · PathwayLens",
+        "en": "PathwayLens"
+      },
+      "description": {
+        "zh": "在人和小鼠的 Reactome、WikiPathways、GO 或自定义 GMT 上做 ORA 和预排序 GSEA，核对命中基因并导出图表。",
+        "en": "Run offline ORA and preranked GSEA with human, mouse or custom gene sets. Explore shared genes and export figures and workbooks."
+      },
+      "keywords": [
+        "PathwayLens",
+        "基因富集分析",
+        "通路富集",
+        "差异表达",
+        "ORA",
+        "GSEA",
+        "Reactome",
+        "WikiPathways",
+        "GO",
+        "GMT",
+        "gene set enrichment"
+      ],
+      "author": "gugewang76-ops",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgZmlsbD0ibm9uZSI+CiAgPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJvIiB4MT0iMTUiIHkxPSIwIiB4Mj0iODkiIHkyPSI5MyIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIHN0b3AtY29sb3I9IiMxNjU1NzUiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwNjMzNDEiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz4KICA8cmVjdCB4PSIxIiB5PSIxIiB3aWR0aD0iOTQiIGhlaWdodD0iOTQiIHJ4PSIyNSIgZmlsbD0idXJsKCNvKSIvPgogIDxwYXRoIGQ9Ik0yMCA2MCAzNyAzNyA2MCA0NSA3MyAyMk0zNyAzNyAyNyAxOU02MCA0NSA0OCA2OCIgc3Ryb2tlPSIjNjJEQ0JGIiBzdHJva2Utd2lkdGg9IjQuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxwYXRoIGQ9Ik02MCA2MyA3NyA4MCIgc3Ryb2tlPSIjRjFGOEZGIiBzdHJva2Utd2lkdGg9IjkiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxjaXJjbGUgY3g9IjQ0IiBjeT0iNDUiIHI9IjI2IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjUiLz4KICA8ZyBmaWxsPSIjNjRFNkMyIj48Y2lyY2xlIGN4PSIyMCIgY3k9IjYwIiByPSI1Ii8+PGNpcmNsZSBjeD0iMzciIGN5PSIzNyIgcj0iNi41Ii8+PGNpcmNsZSBjeD0iMjciIGN5PSIxOSIgcj0iNSIvPjxjaXJjbGUgY3g9IjQ4IiBjeT0iNjgiIHI9IjUiLz48Y2lyY2xlIGN4PSI3MyIgY3k9IjIyIiByPSI1LjUiLz48L2c+PGNpcmNsZSBjeD0iNjAiIGN5PSI0NSIgcj0iNyIgZmlsbD0iI0ZGQzI3QSIvPgo8L3N2Zz4K",
+      "homepage": "https://github.com/gugewang76-ops/dsh-pathwaylens#readme",
+      "repository": {
+        "url": "https://github.com/gugewang76-ops/dsh-pathwaylens"
+      },
+      "metadata": {
+        "category": "tools"
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798365428,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/gugewang76-ops/dsh-pathwaylens",
+            "commit": "7b8f5b67527bba8eb2de8a405551e8f55d69e1ee"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.5 <0.4.0"
+          }
+        }
+      ]
+    }
+  ]
+}
