@@ -558,8 +558,8 @@
 }
 .pl-plot .pl-figure {
   display: block;
-  width: 100%;
-  min-width: 600px;
+  width: var(--pl-chart-width, 100%);
+  min-width: 0;
   max-width: 990px;
   height: auto;
   margin: auto;
@@ -792,8 +792,15 @@
   justify-content: center;
   min-height: 425px;
 }
-.pl-shade {
+.pl-app dialog.pl-shade {
+  color: var(--ink);
   position: fixed;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  margin: 0;
   inset: 0;
   background: #142d4266;
   display: grid;
@@ -1065,6 +1072,162 @@
 .pl-focus .pl-plot .pl-figure {
   max-width: 1220px;
 }
+.pl-app .pl-plot.pl-zoomed .pl-figure {
+  max-width: none;
+}
+.pl-app .pl-plot.pl-slim .pl-figure {
+  max-width: 500px;
+}
+.pl-app .pl-zoom {
+  height: 30px;
+  font-size: 12px;
+  padding-block: 0;
+  color: #365989;
+}
+.pl-pan-hint {
+  margin: 6px 0 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #526e94;
+}
+.pl-app .pl-input-actions {
+  gap: 7px;
+}
+.pl-app .pl-toggle {
+  width: 25px;
+  height: 25px;
+  color: #5879a9;
+  border-color: transparent;
+}
+.pl-input-actions .pl-toggle:hover {
+  background: #ecf4ff;
+  border-color: #e0ebfe;
+}
+.pl-toolbar {
+  padding: 10px 14px;
+  gap: 15px;
+}
+.pl-app .pl-toolbar > .pl-btn {
+  color: var(--accent);
+  font-weight: 600;
+  border-color: #cbe0ff;
+  background: linear-gradient(114deg, #f3f9ff, #eef5ff);
+}
+.pl-toolbar .pl-switch {
+  flex: 1;
+  max-width: 360px;
+}
+.pl-toolbar .pl-input-actions {
+  margin-left: auto;
+}
+.pl-toolbar .pl-input-actions .pl-link {
+  color: #235bcc;
+}
+.pl-main.pl-folded {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.pl-app .pl-clear-all {
+  border-top: 1px solid var(--border);
+  margin-top: 13px;
+  padding-top: 9px;
+}
+.pl-clear-all .pl-row {
+  margin-top: 9px;
+}
+.pl-app .pl-clear-all .pl-confirm {
+  color: #ab3932;
+  border-color: #ebbfb8;
+}
+.pl-app .pl-clear-all .pl-confirm:hover {
+  background: #fff6f6;
+  color: #a9281b;
+}
+.pl-app .pl-toolbar .pl-switch button {
+  padding-inline: 12px;
+}
+@container pl (max-width:1120px) {
+  .pl-main.pl-folded {
+    gap: 10px;
+  }
+  .pl-header {
+    height: 66px;
+  }
+  .pl-folded .pl-context {
+    margin-bottom: 9px;
+  }
+  .pl-folded .pl-nav {
+    margin-block: 3px 8px;
+  }
+  .pl-app .pl-folded .pl-metric {
+    padding-block: 11px;
+  }
+  .pl-app .pl-folded .pl-tools {
+    padding-block: 10px;
+  }
+}
+@container pl (max-width:665px) {
+  .pl-app .pl-toolbar {
+    row-gap: 8px;
+    padding: 10px;
+    column-gap: 8px;
+  }
+  .pl-toolbar .pl-switch {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .pl-app .pl-toolbar .pl-switch button {
+    font-size: 13px;
+  }
+  .pl-app .pl-toolbar .pl-btn {
+    height: 30px;
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .pl-focusbar + .pl-tools {
+    padding-block: 9px;
+  }
+  .pl-app .pl-input-actions {
+    gap: 6px;
+  }
+}
+@container pl (max-width:520px) {
+  .pl-app .pl-context .pl-xlsx {
+    height: 31px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .pl-context .pl-line > span:last-child {
+    display: none;
+  }
+  .pl-app .pl-context .pl-line > b {
+    font-size: 13px;
+  }
+  .pl-app .pl-input-actions button {
+    font-size: 12px;
+  }
+  .pl-hint .pl-row {
+    row-gap: 8px;
+  }
+  .pl-app .pl-input-actions .pl-toggle {
+    width: 23px;
+  }
+}
+@container pl (max-width:360px) {
+  .pl-app .pl-controls > div > h2 > svg {
+    display: none;
+  }
+  .pl-app .pl-context .pl-xlsx svg {
+    display: none;
+  }
+  .pl-app .pl-header .pl-btn {
+    padding: 0 6px;
+  }
+}
+
 .pl-focus .pl-plotbar {
   position: sticky;
   z-index: 1;
@@ -1269,9 +1432,7 @@
   .pl-app .pl-switch button {
     padding: 6px 7px;
   }
-  .pl-plot .pl-figure {
-    min-width: 570px;
-  }
+
   .pl-brand h1 {
     font-size: 23px;
   }
@@ -1390,6 +1551,18 @@
   }
   .pl-app .pl-plotbar .pl-switch button {
     padding-inline: 8px;
+  }
+}
+@container pl (min-width:741px) and (max-width:1090px) {
+  .pl-main.pl-folded .pl-summary .pl-metric-icon {
+    display: grid;
+  }
+  .pl-main.pl-folded .pl-summary .pl-metric small {
+    display: inline-block;
+    margin-left: 5px;
+  }
+  .pl-main.pl-folded .pl-metric-body {
+    align-self: center;
   }
 }
 @container pl (max-width:1090px) {

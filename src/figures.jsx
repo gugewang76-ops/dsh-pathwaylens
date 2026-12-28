@@ -27,8 +27,7 @@ const bounded = (x, min, max) => Math.max(min, Math.min(x, max))
 const signed = (x) => (x > 0 ? '+' + fmt(x) : fmt(x))
 const pct = (x) => fmt(x * 100) + '%'
 const qfmt = (x) => (x === Number.MIN_VALUE ? '<1e−323' : fmt(x))
-const precise = (n) =>
-  n == null ? '—' : n === Number.MIN_VALUE ? '<1e−323' : Number(n.toPrecision(6)).toString()
+const precise = (n) => (n == null ? '—' : n === Number.MIN_VALUE ? '<1e−323' : Number(n.toPrecision(6)).toString())
 const ramp = [
   '#83cce9',
   '#64bce9',
@@ -103,7 +102,7 @@ function Label({ text, x, active }) {
     </text>
   )
 }
-function Panel({ height, meta, title, description, children }) {
+function Panel({ width = W, height, meta, title, description, children }) {
   const provenance = [
     meta.example ? '合成示例' : '',
     speciesNames[meta.species],
@@ -119,8 +118,8 @@ function Panel({ height, meta, title, description, children }) {
     <svg
       className="pl-figure"
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={'0 0 ' + W + ' ' + height}
-      width={W}
+      viewBox={'0 0 ' + width + ' ' + height}
+      width={width}
       height={height}
       role="group"
       aria-label={title}
@@ -131,13 +130,29 @@ function Panel({ height, meta, title, description, children }) {
     >
       <title>{title + ' · ' + meta.library.name}</title>
       <desc>{description}</desc>
-      <rect width={W} height={height} fill="#fff" />
+      <rect width={width} height={height} fill="#fff" />
       {children}
-      <line x1={16} x2={W - 16} y1={height - 31} y2={height - 31} stroke={line} />
-      <text x={17} y={height - 11} fontSize="11.5" fill={muted}>
-        {fit(provenance, W - 154, 11.5)}
-      </text>
-      <g transform={'translate(' + (W - 116) + ' ' + (height - 15) + ')'}>
+      <line
+        x1={16}
+        x2={width - 16}
+        y1={height - (width < W ? 55 : 31)}
+        y2={height - (width < W ? 55 : 31)}
+        stroke={line}
+      />
+      {width < W ? (
+        <g fill={muted} fontSize="11.5">
+          {lines(provenance, width - 34, 11.5, 2).map((s, i) => (
+            <text key={i} x={17} y={height - 39 + i * 14}>
+              {s}
+            </text>
+          ))}
+        </g>
+      ) : (
+        <text x={17} y={height - 11} fontSize="11.5" fill={muted}>
+          {fit(provenance, width - 154, 11.5)}
+        </text>
+      )}
+      <g transform={'translate(' + (width - 116) + ' ' + (height - 15) + ')'}>
         <path d="M0 3 L6 -4 L12 1" fill="none" stroke={blue} strokeWidth="1.5" />
         <circle cy="3" r="2.4" fill={cyan} />
         <circle cx="6" cy="-4" r="2.6" fill={blue} />
@@ -197,14 +212,30 @@ function details(r, m) {
     r.id,
   ]
 }
-function HitRow({ r, index, meta, y, selected, onPick, h, hover, setHover, columns = 0, children }) {
+function HitRow({
+  width = W,
+  numberY = 4,
+  r,
+  index,
+  meta,
+  y,
+  selected,
+  onPick,
+  h,
+  hover,
+  setHover,
+  columns = 0,
+  children,
+}) {
   const active = selected?.id === r.id
   const show = () => setHover((old) => (old?.r === r ? old : { r, index, column: columns ? 0 : -1 }))
   const hide = () => setHover(null)
   function key(e) {
     if (e.key === 'Enter' || e.key === ' ') onPick(r)
-    else if (e.key === 'Escape') hide()
-    else if (columns && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    else if (e.key === 'Escape') {
+      hide()
+      return
+    } else if (columns && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const column = hover?.r === r ? hover.column : -1
       setHover({ r, index, column: bounded(column + (e.key === 'ArrowLeft' ? -1 : 1), 0, columns - 1) })
     } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
@@ -240,13 +271,13 @@ function HitRow({ r, index, meta, y, selected, onPick, h, hover, setHover, colum
         x={6}
         y={-h / 2}
         rx="6"
-        width={W - 12}
+        width={width - 12}
         height={h}
         fill={active ? ice : '#f6faff'}
         fillOpacity={active ? 0.9 : index % 2 ? 0.54 : 0}
       />
       {active && <rect x="6" y={-h / 2 + 4} width="3" height={h - 8} rx="1.5" fill={blue} />}
-      <text x="17" y="4" fontSize="11" fill={active ? deep : '#728aab'} fontWeight={active ? 650 : 450}>
+      <text x="17" y={numberY} fontSize="11" fill={active ? deep : '#728aab'} fontWeight={active ? 650 : 450}>
         {String(index + 1).padStart(2, '0')}
       </text>
       {children}
@@ -257,7 +288,7 @@ function HitRow({ r, index, meta, y, selected, onPick, h, hover, setHover, colum
           x={6}
           y={-h / 2}
           rx="6"
-          width={W - 12}
+          width={width - 12}
           height={h}
           fill="none"
           stroke="#6da0f3"
@@ -291,7 +322,159 @@ function niceStep(v) {
 function bubbleScale(v, max) {
   return Math.max(3, 12 * Math.sqrt(v / max))
 }
-function Overview({ rows, selected, onPick, meta, bar, metric = 'fold' }) {
+// Single-column version for narrow panes. Keep the scale, direction,
+// sizes and BH colors identical to the wider view.
+function SlimOverview({
+  rows,
+  selected,
+  onPick,
+  meta,
+  bar,
+  axis,
+  score,
+  bound,
+  two,
+  ratio,
+  maxLog,
+  maxHits,
+  fillFor,
+}) {
+  const [hover, setHover] = useState(null)
+  const width = 382,
+    left = 34,
+    right = 270,
+    top = 80,
+    step = 62,
+    base = top + step * rows.length
+  const height = Math.max(258, base + 83)
+  const x = (v) => left + (right - left) * (two ? (1 + v / bound) / 2 : v / bound)
+  const hot = rows[hover?.index] === hover?.r && hover?.r
+  const ticks = 4
+  const ranked = meta.mode === 'gsea'
+  const ranges = two ? [-bound, 0, bound] : Array.from({ length: ticks + 1 }, (_, i) => (i * bound) / ticks)
+  const threshold = 'BH q ≤ ' + fmt(meta.alpha)
+  return (
+    <Panel
+      width={width}
+      height={height}
+      meta={meta}
+      title={axis}
+      description={bar ? '条长代表校正 P 值的负对数。' : '气泡面积表示基因数，颜色越深表示校正 P 值越小。'}
+    >
+      <rect x={6} y={2} width={width - 12} height={47} rx={7} fill="#f1f7ff" />
+      <text x={15} y={19} fontSize={13} fontWeight={650}>
+        {axis}
+      </text>
+      <text x={width - 15} y={19} fontSize={11.5} fill={deep} textAnchor="end">
+        {threshold}
+      </text>
+      {bar ? (
+        <>
+          <Key x={16} y={35} fill={blue} text={ranked ? '正向富集' : '达到阈值'} />
+          <Key x={127} y={35} fill={ranked ? warm : '#a9c6ee'} text={ranked ? '负向富集' : '未达阈值'} />
+          <text x={width - 15} y={39} fontSize={11.5} textAnchor="end" fill={muted}>
+            条越长，BH q 越小
+          </text>
+        </>
+      ) : (
+        <>
+          <circle cx={21} cy={35} r={4.5} fill="#cee1ff" stroke="#4985ed" />
+          <circle cx={39} cy={35} r={8} fill="#cee1ff" stroke="#4985ed" />
+          <text x={54} y={39} fontSize={11.5} fill={muted}>
+            {ranked ? '核心数' : '命中数'} ≤ {maxHits}
+          </text>
+          <text x={222} y={39} fontSize={11.5} textAnchor="end" fill={muted}>
+            −log₁₀ q　0
+          </text>
+          {ramp.map((c, i) => (
+            <rect key={c} width={8.3} x={228 + i * 8} y={30} height={10} fill={c} />
+          ))}
+          <text x={314} y={39} fontSize={11.5} fill={muted}>
+            {fmt(maxLog)}
+          </text>
+        </>
+      )}
+      <g fontSize={11.5} fill={muted}>
+        {ranges.map((v, i) => (
+          <text key={i} x={x(v)} y={70} textAnchor="middle">
+            {ratio ? pct(v) : Number(v.toPrecision(4)).toString()}
+          </text>
+        ))}
+        <text x={width - 16} y={70} textAnchor="end">
+          BH 校正 P
+        </text>
+      </g>
+      {rows.map((r, i) => {
+        const value = score(r),
+          px = x(value ?? 0),
+          start = x(0),
+          active = selected?.id === r.id
+        const fill = fillFor(r),
+          label = fit(r.name, width - 56, 13),
+          radius = bubbleScale(r.hits, maxHits) * 0.85
+        return (
+          <HitRow
+            key={r.id}
+            width={width}
+            {...{ r, index: i, meta, selected, onPick, hover, setHover }}
+            y={top + step * (i + 0.5)}
+            h={step - 2}
+            numberY={-10}
+          >
+            <text x={37} y={-10} fill={active ? deep : ink} fontSize={13} fontWeight={active ? 650 : 500}>
+              {label}
+            </text>
+            <g transform="translate(0 10)">
+              <line x1={left} x2={right} stroke="#cadcf2" strokeWidth={1.6} />
+              {ranges.map((v, j) => (
+                <line key={j} x1={x(v)} x2={x(v)} y1={-6} y2={6} stroke={v === 0 ? '#839ec0' : '#d2e2f6'} />
+              ))}
+              {bar ? (
+                <rect x={left} width={Math.max(0, px - left)} y={-7} height={14} rx={4} fill={fill} />
+              ) : value == null ? (
+                <text x={start} y={4} fill={muted}>
+                  NA
+                </text>
+              ) : (
+                <>
+                  <line x1={start} x2={px} stroke="#8db6f3" strokeWidth={2.5} />
+                  {active && <circle cx={px} r={radius + 2.3} fill="none" stroke={blue} strokeWidth={1.4} />}
+                  <circle cx={px} r={radius} fill={fill} stroke="#fff" />
+                </>
+              )}
+              <text
+                x={width - 16}
+                y={4.6}
+                textAnchor="end"
+                fontSize={12.5}
+                fontWeight={r.q <= meta.alpha ? 650 : 500}
+                fill={r.q <= meta.alpha ? deep : muted}
+              >
+                {qfmt(r.q)}
+              </text>
+            </g>
+          </HitRow>
+        )
+      })}
+      <text x={width / 2} y={base + 19} textAnchor="middle" fontSize={12} fill={muted}>
+        {two ? '低分端 ←　NES　→ 高分端' : axis}
+      </text>
+      {hot && (
+        <Tip
+          title={hot.name}
+          details={details(hot, meta)}
+          x={width / 2}
+          y={top + step * (hover.index + 0.5)}
+          height={height}
+          width={350}
+          color={hot.es < 0 ? warm : blue}
+        />
+      )}
+    </Panel>
+  )
+}
+
+function Overview({ rows, selected, onPick, meta, bar, metric = 'fold', slim = false }) {
   const [hover, setHover] = useState(null)
   const ranked = meta.mode === 'gsea',
     two = ranked && !bar
@@ -320,10 +503,24 @@ function Overview({ rows, selected, onPick, meta, bar, metric = 'fold' }) {
       : ratio
         ? '命中比例  GeneRatio  (k/n)'
         : '富集倍数  Fold enrichment'
-  const sizes = [
-    ...new Set([Math.max(1, Math.round(maxHits / 4)), Math.max(1, Math.round(maxHits / 2)), maxHits]),
-  ]
+  const sizes = [...new Set([Math.max(1, Math.round(maxHits / 4)), Math.max(1, Math.round(maxHits / 2)), maxHits])]
   const hot = rows[hover?.index] === hover?.r && hover?.r
+  const fillFor = (r) =>
+    bar
+      ? ranked
+        ? r.es > 0
+          ? blue
+          : warm
+        : r.q <= meta.alpha
+          ? blue
+          : '#a9c6ee'
+      : ramp[bounded(Math.round(((ramp.length - 1) * r.negLog10Q) / maxLog), 0, ramp.length - 1)]
+  if (slim)
+    return (
+      <SlimOverview
+        {...{ rows, selected, onPick, meta, bar, axis, score, bound, two, ratio, maxLog, maxHits, fillFor }}
+      />
+    )
   return (
     <Panel
       height={height}
@@ -417,15 +614,7 @@ function Overview({ rows, selected, onPick, meta, bar, metric = 'fold' }) {
           at = x(v ?? 0),
           active = selected?.id === r.id,
           significant = r.q <= meta.alpha
-        const fill = bar
-          ? ranked
-            ? r.es > 0
-              ? blue
-              : warm
-            : significant
-              ? blue
-              : '#a9c6ee'
-          : ramp[bounded(Math.round(((ramp.length - 1) * r.negLog10Q) / maxLog), 0, ramp.length - 1)]
+        const fill = fillFor(r)
         const radius = bubbleScale(r.hits, maxHits)
         const inner = at - left > 57 && (!showRef || at - x(ref) > 52 || at <= x(ref) || at > right - 56)
         return (
@@ -526,9 +715,7 @@ function Matrix({ rows, selected, onPick, meta }) {
     const counts = new Map()
     const sets = rows.map((r) => new Set(r.genes))
     for (const set of sets) for (const g of set) counts.set(g, (counts.get(g) || 0) + 1)
-    const cols = [...counts]
-      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-      .slice(0, 22)
+    const cols = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, 22)
     return { cols, total: counts.size, sets }
   }, [rows])
   const ranked = meta.mode === 'gsea',
@@ -671,14 +858,7 @@ function Matrix({ rows, selected, onPick, meta }) {
                 </g>
               )
             })}
-            <text
-              x={W - 16}
-              y={4}
-              textAnchor="end"
-              fontSize="12.5"
-              fill={active ? deep : muted}
-              fontWeight="600"
-            >
+            <text x={W - 16} y={4} textAnchor="end" fontSize="12.5" fill={active ? deep : muted} fontWeight="600">
               {r.hits}
             </text>
           </HitRow>
@@ -700,9 +880,7 @@ function Matrix({ rows, selected, onPick, meta }) {
               pointerEvents="none"
             />
             <Tip
-              title={
-                gene + '  ·  ' + (hit ? (ranked ? '核心基因' : '命中') : ranked ? '非核心基因' : '未命中')
-              }
+              title={gene + '  ·  ' + (hit ? (ranked ? '核心基因' : '命中') : ranked ? '非核心基因' : '未命中')}
               details={[
                 hot.name,
                 hot.id,
@@ -801,6 +979,7 @@ function TracePointer({ data, x, y, color, top, bottom, height }) {
         target = peak
         break
       case 'Escape':
+        if (!cursor) return
         setCursor(null)
         break
       default:
@@ -927,14 +1106,7 @@ function Trace({ selected: r, meta, ranked, onPick }) {
           <text x="55" y="24" textAnchor="middle" fill={muted} fontSize="12">
             {k}
           </text>
-          <text
-            x="55"
-            y="45"
-            textAnchor="middle"
-            fontWeight="650"
-            fontSize="16"
-            fill={i === 2 ? deep : color}
-          >
+          <text x="55" y="45" textAnchor="middle" fontWeight="650" fontSize="16" fill={i === 2 ? deep : color}>
             {v}
           </text>
         </g>
@@ -1039,13 +1211,7 @@ function Trace({ selected: r, meta, ranked, onPick }) {
       {ticks.map((i, j) => (
         <g key={i}>
           <line x1={x(i)} x2={x(i)} y1="408" y2="412" stroke="#9bb8dd" />
-          <text
-            x={x(i)}
-            y="425"
-            fontSize="12"
-            textAnchor={j === ticks.length - 1 ? 'end' : 'middle'}
-            fill={muted}
-          >
+          <text x={x(i)} y="425" fontSize="12" textAnchor={j === ticks.length - 1 ? 'end' : 'middle'} fill={muted}>
             {i}
           </text>
         </g>

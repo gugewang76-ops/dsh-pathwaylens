@@ -49,7 +49,7 @@ function Summary({ m, go }) {
   const stats = [
     ['纳入基因', nstr(m.n), '/ ' + nstr(m.inputCount), 'dna', '核对输入与映射'],
     [
-      m.mode === 'gsea' ? '有注释基因' : '背景基因',
+      m.mode === 'gsea' ? '有注释基因' : m.backgroundType === '自定义背景' ? '自定义背景' : '背景基因',
       nstr(m.mode === 'gsea' ? m.annotated : m.N),
       '',
       'stack',
@@ -455,6 +455,10 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
     [direction, dir] = useState('all')
   const wrap = useRef(null)
   const [enlarged, enlarge] = useState(false)
+  const [plotWidth, measure] = useState(null)
+  const [zoom, setZoom] = useState('fit')
+  const expandButton = useRef(null)
+  const restoreFocus = useRef(false)
   const [metric, setMetric] = useState('fold')
   const [threshold, setThreshold] = useState(0.7)
   const [gene, setGene] = useState('')
@@ -518,6 +522,24 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
     selected && selected.hits && !visible.includes(selected) ? [...visible.slice(0, limit - 1), selected] : visible
   const title = demo ? '示例数据' : '本次结果'
   const show = Boolean(chart.length && selected?.hits)
+  useEffect(() => {
+    if (enlarged) restoreFocus.current = true
+    else if (restoreFocus.current) {
+      restoreFocus.current = false
+      const target = expandButton.current?.disabled ? pane.current?.querySelector('input') : expandButton.current
+      target?.focus({ preventScroll: true })
+    }
+  }, [enlarged])
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const observer = new ResizeObserver(([entry]) => measure(Math.round(entry.contentRect.width)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [show, enlarged, kind, view])
+  const narrow = plotWidth != null && plotWidth < 695
+  const slim = narrow && zoom === 'fit' && (kind === 'bubble' || kind === 'bar')
+  const presentation = zoom === 'fit' ? '100%' : Number(zoom) * (network ? 9 : 8.96) + 'px'
   const stem = 'PathwayLens-' + m.mode + '-' + m.library.id
   const cols = [
     [
@@ -657,6 +679,25 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
                 change={setKind}
               />
               <div className="pl-line">
+                {(enlarged || narrow || zoom !== 'fit') && show && (
+                  <select
+                    aria-label="图表缩放"
+                    className="pl-zoom"
+                    title="调整屏幕上的图表大小"
+                    value={zoom}
+                    onChange={(e) => {
+                      setZoom(e.target.value)
+                      if (wrap.current) wrap.current.scrollLeft = 0
+                    }}
+                  >
+                    <option value="fit">适应宽度</option>
+                    {[75, 100, 125, 150, 200].map((level) => (
+                      <option key={level} value={level}>
+                        {level}%
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {['svg', 'png'].map((f) => (
                   <button
                     key={f}
@@ -678,6 +719,7 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
                 ))}
                 {!enlarged && (
                   <button
+                    ref={expandButton}
                     aria-label="放大图表"
                     title="放大图表与详情"
                     className="pl-icon"
@@ -691,7 +733,12 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
             </div>
             {show ? (
               <>
-                <div className="pl-plot" key={kind} ref={wrap}>
+                <div
+                  className={'pl-plot' + (zoom === 'fit' ? '' : ' pl-zoomed') + (slim ? ' pl-slim' : '')}
+                  key={kind}
+                  ref={wrap}
+                  style={{ '--pl-chart-width': presentation }}
+                >
                   {network ? (
                     <Network rows={chart} meta={m} selected={selected} onPick={pick} threshold={threshold} />
                   ) : (
@@ -703,10 +750,17 @@ export function Results({ result, demo, report, busy, error, notify, notice }) {
                       selected={selected}
                       onPick={pick}
                       metric={metric}
+                      slim={slim}
                     />
                   )}
                 </div>
                 <div className="pl-hint">
+                  {narrow && !slim && zoom === 'fit' && (
+                    <div className="pl-pan-hint">需要看细节时，可在图上方切到 100% 并横向滚动。</div>
+                  )}
+                  {zoom !== 'fit' && plotWidth != null && parseFloat(presentation) > plotWidth && (
+                    <div className="pl-pan-hint">横向滚动查看完整图表，导出保留全图。</div>
+                  )}
                   <div className="pl-row pl-wrap">
                     {kind === 'bubble' && !ranked ? (
                       <label className="pl-line">

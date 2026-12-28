@@ -2,16 +2,23 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Controls, Icon } from './controls.jsx'
 import { Results, save } from './results.jsx'
 import { demo } from './examples.js'
+import { remember, switchDraft, toggleBackground, forgetAll } from './drafts.js'
 import { catalog, modes } from './core.js'
 import style from './ui.css'
 import logo from '../assets/icon.svg'
 
 function Help({ close }) {
+  const dialog = useRef(null)
+  useEffect(() => {
+    const el = dialog.current
+    el.showModal()
+    return () => el.close()
+  }, [])
   return (
-    <div className="pl-shade" onClick={close}>
-      <section className="pl-help" role="dialog" aria-label="操作与方法" onClick={(e) => e.stopPropagation()}>
+    <dialog className="pl-shade" ref={dialog} aria-label="操作与方法" onClick={close} onCancel={close}>
+      <section className="pl-help" onClick={(e) => e.stopPropagation()}>
         <div className="pl-line pl-row">
-          <h2>PathwayLens · 0.1.1</h2>
+          <h2>PathwayLens · 0.1.2</h2>
           <button className="pl-icon" aria-label="关闭" autoFocus onClick={close}>
             <Icon name="cross" />
           </button>
@@ -19,6 +26,9 @@ function Help({ close }) {
         <p>
           示例是人为构造的基因列表和分数，仅用于演示。点「清空」后粘贴自己的基因，或导入本机表格。多列表格请保留表头。输入和计算结果在当前面板的内存中，关闭
           DSH 前请导出。
+        </p>
+        <p>
+          三种方法各自保留本次输入和参数。切换方法时不会把基因列表的背景带入其他分析。首次切换到没有草稿的方法，请载入适用的表格。「清空」仅重置当前输入，「参数与列名」中的「清除会话数据」可一并清除三份草稿和上次结果。
         </p>
         <h3>如何选方法</h3>
         <p>
@@ -85,7 +95,7 @@ function Help({ close }) {
           与 HGNC 按 CC0 使用。详见 DATA.md。仅用于科研。
         </small>
       </section>
-    </div>
+    </dialog>
   )
 }
 
@@ -93,6 +103,8 @@ export function App({ store, load }) {
   const [job, setJob] = useState(() => store.job || demo())
   const [completed, setDone] = useState(store.completed)
   const [notice, setNotice] = useState('')
+  const [compact, setCompact] = useState(false)
+  const [open, setOpen] = useState(null)
   const timer = useRef(null)
   function notify(text) {
     setNotice(text)
@@ -105,20 +117,34 @@ export function App({ store, load }) {
   const current = useRef(null),
     root = useRef(null)
   const result = job === completed?.job ? completed.result : null
+  const folded = Boolean(result && !(open ?? !compact))
   function cancel() {
     const prev = current.current
     current.current = null
     prev?.worker?.terminate()
     setBusy('')
   }
-  function edit(next, isDemo = false) {
+  function activate(updated, autoRun) {
     setNotice('')
     cancel()
     setError('')
-    const updated = { ...next, demo: isDemo }
-    store.job = updated
-    setJob(updated)
-    if (isDemo) run(updated)
+    setJob(remember(store, updated))
+    if (autoRun) run(updated)
+  }
+  function edit(next, isDemo = false) {
+    activate({ ...next, demo: isDemo, untouched: false }, isDemo)
+  }
+  function changeMode(mode) {
+    if (mode === job.opts.mode) return
+    const next = switchDraft(store, job, mode)
+    activate(next, next.demo)
+    if (!next.demo && next.input && (next.input.text || next.input.name)) notify('已恢复该方法的输入与参数')
+    root.current?.scrollTo({ top: 0 })
+  }
+  function forget() {
+    setDone(undefined)
+    activate(forgetAll(store, job), false)
+    notify('已清除三种方法的会话输入和结果')
   }
   async function task(action, payload, finish) {
     cancel()
@@ -167,14 +193,16 @@ export function App({ store, load }) {
       }
     }
   }
-  function run(submitted) {
+  function run(submitted, initial = false) {
     task('run', { job: submitted }, ({ result }) => {
       const done = { result, job: submitted }
       store.job = submitted
       store.completed = done
       setDone(done)
-      if (root.current?.clientWidth < 830)
-        root.current.querySelector('.pl-results')?.scrollIntoView({ block: 'start' })
+      if (!initial && root.current?.clientWidth <= 1120) {
+        setOpen(null)
+        root.current.scrollTo({ top: 0 })
+      }
     })
   }
   function report(type, rows) {
@@ -191,8 +219,19 @@ export function App({ store, load }) {
     })
   }
   useEffect(() => {
-    if (!store.job) run(job)
+    let lastCompact
+    const observer = new ResizeObserver(([entry]) => {
+      // The outer width does not change when a scrollbar appears.
+      const compact = entry.target.getBoundingClientRect().width <= 1120
+      if (compact === lastCompact) return
+      lastCompact = compact
+      setCompact(compact)
+      setOpen(null)
+    })
+    observer.observe(root.current)
+    if (!store.job) run(job, true)
     return () => {
+      observer.disconnect()
       clearTimeout(timer.current)
       current.current?.worker?.terminate()
       current.current = null
@@ -203,7 +242,7 @@ export function App({ store, load }) {
       ref={root}
       className="pl-app"
       onKeyDown={(e) => {
-        if (e.key === 'Escape') helpOpen(false)
+        if (e.key === 'Escape' && help) helpOpen(false)
         if (
           !help &&
           !busy &&
@@ -263,8 +302,32 @@ export function App({ store, load }) {
             </button>
           </div>
         </header>
-        <div className="pl-main">
-          <Controls job={job} edit={edit} run={run} cancel={cancel} busy={busy} error={setError} />
+        <div className={'pl-main' + (folded ? ' pl-folded' : '')}>
+          <Controls
+            job={job}
+            edit={edit}
+            run={run}
+            cancel={cancel}
+            busy={busy}
+            error={setError}
+            changeMode={changeMode}
+            switchBackground={(enabled) => activate(toggleBackground(store, job, enabled), false)}
+            forget={forget}
+            clearSaved={() => {
+              if (job.opts.mode === 'ora') delete store.backgroundMemory
+            }}
+            previous={job.demo ? store.drafts?.[job.opts.mode] : null}
+            restore={(saved) => activate(saved, false)}
+            folded={folded}
+            toggle={
+              result
+                ? () => {
+                    setOpen(folded)
+                    root.current?.scrollTo({ top: 0 })
+                  }
+                : null
+            }
+          />
           <main className="pl-results">
             {error && (
               <div className="pl-error" role="alert">
@@ -304,14 +367,7 @@ export function App({ store, load }) {
                     运行 {modes[job.opts.mode]}
                   </button>
                   {completed && (
-                    <button
-                      className="pl-btn"
-                      onClick={() => {
-                        store.job = completed.job
-                        setJob(completed.job)
-                        setError('')
-                      }}
-                    >
+                    <button className="pl-btn" onClick={() => activate(completed.job, false)}>
                       <Icon name="undo" />
                       恢复上次输入与结果
                     </button>

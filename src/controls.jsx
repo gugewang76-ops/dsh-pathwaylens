@@ -4,6 +4,9 @@ import { demo } from './examples.js'
 
 export function Icon({ name, size = 16 }) {
   const paths = {
+    panel: 'M3 4h18v16H3zM10 4v16m6-11-3 3 3 3',
+    layout: 'M3 4h18v16H3zM10 4v16m4-11 3 3-3 3',
+    trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
     shield: 'M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5zM8.5 11.5l2.5 2.5 4.5-5',
     dna: 'M4 3c0 9 16 9 16 18M20 3c0 9-16 9-16 18M6 7h12M8 10h8M6 17h12M8 14h8M5 4h14M5 20h14',
     network:
@@ -59,7 +62,13 @@ export function Switch({ map, value, change, label, icons }) {
   return (
     <div className="pl-switch" role="group" aria-label={label}>
       {Object.entries(map).map(([key, title]) => (
-        <button key={key} aria-pressed={value === key} onClick={() => change(key)}>
+        <button
+          key={key}
+          aria-pressed={value === key}
+          onClick={() => {
+            if (value !== key) change(key)
+          }}
+        >
           {icons && <Icon name={icons[key]} size={15} />}
           {title}
         </button>
@@ -174,13 +183,31 @@ const help = {
   gsea: '每行一个基因和有符号分数，使用完整排名。相同基因须先合并。',
 }
 const names = { 'GO BP': 'GO 生物过程', 'GO MF': 'GO 分子功能', 'GO CC': 'GO 细胞组分' }
-export function Controls({ job, edit, run, cancel, busy, error }) {
+export function Controls({
+  job,
+  edit,
+  run,
+  cancel,
+  busy,
+  error,
+  changeMode,
+  switchBackground,
+  forget,
+  clearSaved,
+  previous,
+  restore,
+  folded,
+  toggle,
+}) {
   const { input, opts: o, gmt, background } = job
   const { species, mode, library } = o,
     custom = species === 'custom'
   const opt = (obj) => edit({ ...job, opts: { ...o, ...obj } })
   const change = (k, v) => edit({ ...job, [k]: v })
-  const clear = () =>
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => setConfirm(false), [job, folded])
+  const clear = () => {
+    clearSaved()
     edit({
       opts: {
         ...o,
@@ -194,6 +221,7 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
       },
       input: { text: '' },
     })
+  }
   function field(k, label, type = 'number', p = {}) {
     return (
       <label>
@@ -222,6 +250,50 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
     />
   )
   const info = catalog.find((c) => c.id === library)
+  const method = <Switch map={labels} value={mode} label="分析方法" change={changeMode} />
+  const actions = (
+    <div className="pl-line pl-input-actions">
+      {previous && (previous.input?.text || previous.input?.name || previous.background || previous.gmt) ? (
+        <button className="pl-link" onClick={() => restore(previous)}>
+          返回我的输入
+        </button>
+      ) : (
+        <button className="pl-link" onClick={() => edit(demo(mode, species), true)}>
+          载入示例
+        </button>
+      )}
+      <i />
+      <button
+        className="pl-muted"
+        title={previous ? '清空当前方法的示例和草稿' : '清空当前方法的输入'}
+        onClick={clear}
+      >
+        清空
+      </button>
+      {toggle && !folded && (
+        <button
+          className="pl-icon pl-toggle"
+          aria-label="收起分析设置"
+          title="收起设置，扩大图表区域"
+          onClick={toggle}
+        >
+          <Icon name="panel" size={16} />
+        </button>
+      )}
+    </div>
+  )
+  if (folded)
+    return (
+      <aside className="pl-card pl-toolbar pl-row pl-wrap">
+        <button className="pl-btn" onClick={toggle} aria-expanded="false" aria-label="展开分析设置">
+          <Icon name="sliders" />
+          分析设置
+          <Icon name="down" size={13} />
+        </button>
+        {method}
+        {actions}
+      </aside>
+    )
   return (
     <aside className="pl-controls pl-card">
       <div className="pl-row pl-line">
@@ -229,26 +301,9 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
           <Icon name="sliders" size={18} />
           分析设置
         </h2>
-        <div className="pl-line">
-          <button className="pl-link" onClick={() => edit(demo(mode, species), true)}>
-            载入示例
-          </button>
-          <i />
-          <button className="pl-muted" onClick={clear}>
-            清空
-          </button>
-        </div>
+        {actions}
       </div>
-      <Switch
-        map={labels}
-        value={mode}
-        label="分析方法"
-        change={(m) =>
-          job.demo
-            ? edit(demo(m, species), true)
-            : edit({ ...job, opts: { ...o, mode: m }, background: undefined })
-        }
-      />
+      {method}
       <div className="pl-split pl-species">
         <label>
           物种
@@ -324,7 +379,7 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
             <select
               aria-label="背景基因"
               value={background ? 'custom' : 'library'}
-              onChange={(e) => change('background', e.target.value === 'custom' ? { text: '' } : undefined)}
+              onChange={(e) => switchBackground(e.target.value === 'custom')}
             >
               <option value="library">所选库的全部已注释基因</option>
               <option value="custom">自定义 · 全部可测基因</option>
@@ -357,7 +412,11 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
           {field('seed', '随机种子')}
         </div>
       )}
-      <details>
+      <details
+        onToggle={(e) => {
+          if (!e.currentTarget.open) setConfirm(false)
+        }}
+      >
         <summary>
           <Icon name="settings" />
           参数与列名
@@ -392,6 +451,26 @@ export function Controls({ job, edit, run, cancel, busy, error }) {
         >
           恢复默认参数
         </button>
+        <div className="pl-clear-all">
+          {confirm ? (
+            <div role="group" aria-label="清除会话数据确认">
+              <small>将清除三种方法的全部输入、背景和上次结果。已下载的文件会保留。</small>
+              <div className="pl-row">
+                <button type="button" className="pl-btn" onClick={() => setConfirm(false)}>
+                  取消
+                </button>
+                <button type="button" className="pl-btn pl-confirm" onClick={forget}>
+                  确认清除
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="pl-muted" onClick={() => setConfirm(true)}>
+              <Icon name="trash" size={14} />
+              清除会话数据
+            </button>
+          )}
+        </div>
       </details>
       <div className="pl-launch">
         <button

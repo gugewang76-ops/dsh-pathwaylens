@@ -318,7 +318,7 @@ export async function analyze(job, load) {
     counts: tally(audit),
     backgroundCounts: tally(backgroundAudit),
     annotated: audit.filter((x) => x.included && universe.has(x.symbol)).length,
-    version: '0.1.1',
+    version: '0.1.2',
   })
   return {
     rows,

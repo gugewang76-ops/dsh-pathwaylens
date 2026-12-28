@@ -1,6 +1,6 @@
 {
   "name": "dsh-pathwaylens",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "基因富集分析 · PathwayLens | Offline gene-set enrichment, preranked GSEA and interactive figures for DeepSeek Harness.",
   "author": "gugewang76-ops",
   "license": "UNLICENSED",
